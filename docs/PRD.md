@@ -6,10 +6,11 @@
 |---|---|
 | **Brand** | RimbaRent — *"Gear Up. Explore More."* |
 | **Tagline** | Sewa perlengkapan outdoor berkualitas untuk menemani setiap perjalananmu. |
-| **Teknologi** | HTML5 + CSS3 + JavaScript minimal |
+| **Teknologi** | PHP 8.5 + MySQL 8.4 + HTML5 + CSS3 + JavaScript vanilla |
+| **Role User** | 2 Role: Admin (admin panel) & Penyewa (katalog, sewa, riwayat) |
 | **Frontend Skill** | Hallmark (Nutlope/hallmark v1.1.0, MIT) — Mode A (Quality Layer) |
 | **Palet** | OKLCH (5 warna brand inti + 3 status) |
-| **Versi Dokumen** | 2.0 (final, terkunci) |
+| **Versi Dokumen** | 3.0 (Full-stack Backend & Database CRUD) |
 | **Status** | ✅ Terimplementasi & terverifikasi |
 
 ---
@@ -65,13 +66,26 @@ Mahasiswa · Pendaki pemula · Komunitas outdoor · Traveler · Pecinta alam.
 
 ## 8. Feature List
 
-**Must Have:** navbar sticky + mobile menu · hero bg+overlay+CTA · 8 kategori · katalog 12 produk + filter · detail alat · badge status 3 jenis · form rental 8 field + panel estimasi · 4 keunggulan · 4 langkah · CTA · footer lengkap.
+**Publik & Penyewa:**
+- Registrasi akun penyewa & login/logout (session secure, password_hash)
+- Home dinamis: kategori & produk populer dari database
+- Katalog alat: filter kategori & pencarian kata kunci, status stok real-time
+- Detail alat dinamis (spesifikasi, stok sisa, harga sewa)
+- Form rental dengan pengecekan stok otomatis di server & estimasi biaya
+- Riwayat sewa penyewa & pembatalan mandiri sebelum diverifikasi
+- Profil penyewa & ubah kata sandi
 
-**Should Have:** hover card (naik + shadow + zoom) · estimasi otomatis via JS.
+**Admin Panel:**
+- Dashboard ringkasan: total alat, unit stok, pengajuan menunggu, sedang dipinjam, pendapatan
+- CRUD Alat: tambah, edit, hapus, upload file foto (JPG/PNG/WebP maks 2MB)
+- CRUD Kategori: tambah, edit, hapus, upload foto
+- Manajemen Transaksi Sewa: filter status, verifikasi (setujui / tolak dengan alasan), serah terima alat (dipinjam), pengembalian alat (selesai)
+- Manajemen Pengguna: kelola penyewa terdaftar, aktifkan/nonaktifkan akun
 
-**Could Have (Future):** filter fungsional ✓ (sudah) · modal konfirmasi · search.
-
-**Won't Have:** login, register, database, payment, API, backend.
+**Akun Demo:**
+- **Admin:** `admin@gmail.com` / `admin123`
+- **Penyewa 1:** `rayhan@gmail.com` / `rayhanganteng123`
+- **Penyewa 2:** `dhannisya@gmail.com` / `dhannisyacantik123`
 
 ## 9. Functional Requirements
 
@@ -217,12 +231,35 @@ assets/images/{hero,products,categories,about}/  +  assets/icons/
 
 ```
 rental-alat/
-├── index.html
-├── pages/{katalog,detail,rental,tentang}.html
-├── css/{style,components,responsive}.css
-├── js/script.js
-├── assets/images/{hero,products,categories,about}/ + icons/
-└── docs/PRD.md   (dokumen ini)
+├── index.php                      (Home dinamis dari DB)
+├── login.php / register.php / logout.php
+├── pages/
+│   ├── katalog.php                (Filter & cari alat)
+│   ├── detail.php?id=             (Detail alat dinamis)
+│   ├── rental.php                 (Form sewa + validasi stok)
+│   ├── riwayat.php                (Riwayat pengajuan penyewa)
+│   ├── profil.php                 (Edit profil & sandi)
+│   └── tentang.php                (Tentang & kontak)
+├── admin/
+│   ├── index.php                  (Dashboard admin)
+│   ├── alat.php & alat-form.php   (CRUD alat + upload foto)
+│   ├── kategori.php               (CRUD kategori)
+│   ├── penyewaan.php & penyewaan-modal.php (Status sewa via Modal Dialog)
+│   └── pengguna.php               (Status akun penyewa)
+├── actions/                       (Handler POST aman + CSRF)
+│   ├── login.php, register.php, rental-simpan.php, rental-batal.php
+│   └── admin/{alat-simpan, alat-hapus, kategori-simpan, kategori-hapus, penyewaan-status, pengguna-status}.php
+├── includes/
+│   ├── init.php, auth.php, functions.php
+│   └── header.php, footer.php, admin-header.php, admin-footer.php
+├── config/
+│   ├── app.php & database.php (kredensial PDO)
+├── database/
+│   └── rimbarent.sql              (Schema + seed lengkap)
+├── css/
+│   ├── style.css, components.css, responsive.css, admin.css
+└── js/
+    └── script.js
 ```
 
 ## 25. Technical Constraints

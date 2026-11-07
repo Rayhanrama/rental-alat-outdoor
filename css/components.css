@@ -1301,3 +1301,156 @@
   .history-card__rows { grid-template-columns: repeat(2, 1fr); }
   .history-summary__clear { margin-left: 0; width: 100%; }
 }
+
+/* ==========================================================================
+   14. Flash messages & Auth / User enhancements
+   ========================================================================== */
+.modal-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(15, 23, 18, 0.6);
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--sp-4);
+  z-index: 9999;
+  opacity: 1;
+  transition: opacity var(--dur-fast) ease;
+}
+.modal-overlay.is-hidden {
+  opacity: 0;
+  pointer-events: none;
+  visibility: hidden;
+}
+.modal-card {
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: var(--rad-lg);
+  padding: var(--sp-6) var(--sp-5);
+  max-width: 440px;
+  width: 100%;
+  text-align: center;
+  box-shadow: 0 20px 40px rgba(0, 0, 0, 0.2);
+  transform: translateY(0) scale(1);
+  transition: transform var(--dur-fast) ease;
+}
+.modal-overlay.is-hidden .modal-card {
+  transform: translateY(12px) scale(0.96);
+}
+.modal-icon {
+  width: 60px;
+  height: 60px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: var(--sp-3);
+}
+.modal-icon svg { width: 32px; height: 32px; }
+.modal-icon--success {
+  background: var(--ok-bg);
+  color: oklch(34% 0.12 148);
+}
+.modal-icon--danger {
+  background: var(--maint-bg);
+  color: oklch(42% 0.16 27);
+}
+.modal-icon--warning {
+  background: var(--busy-bg);
+  color: oklch(45% 0.14 60);
+}
+.modal-icon--info {
+  background: var(--cream);
+  color: var(--forest);
+}
+.modal-title {
+  font-family: var(--font-display);
+  font-size: var(--fs-lg);
+  margin: 0 0 var(--sp-2);
+  color: var(--ink);
+}
+.modal-desc {
+  font-size: var(--fs-sm);
+  color: var(--ink-muted);
+  line-height: 1.5;
+  margin: 0 0 var(--sp-5);
+}
+
+.flash-container {
+  padding-top: var(--sp-4);
+}
+.alert {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-3);
+  padding: var(--sp-3) var(--sp-4);
+  border-radius: var(--rad-md);
+  font-size: var(--fs-sm);
+  font-weight: 500;
+  border: 1px solid transparent;
+  margin-bottom: var(--sp-4);
+}
+.alert--success {
+  background: var(--ok-bg);
+  color: oklch(30% 0.12 148);
+  border-color: oklch(80% 0.09 148);
+}
+.alert--danger {
+  background: var(--maint-bg);
+  color: oklch(35% 0.16 27);
+  border-color: oklch(80% 0.09 27);
+}
+.alert--warning {
+  background: var(--busy-bg);
+  color: oklch(38% 0.14 60);
+  border-color: oklch(82% 0.10 70);
+}
+.alert--info {
+  background: var(--cream);
+  color: var(--forest);
+  border-color: var(--line);
+}
+.alert__close {
+  background: none;
+  border: none;
+  font-size: 1.25rem;
+  line-height: 1;
+  cursor: pointer;
+  color: inherit;
+  opacity: 0.6;
+}
+.alert__close:hover { opacity: 1; }
+
+.btn--danger {
+  --btn-bg: oklch(45% 0.16 27);
+  --btn-fg: #fff;
+}
+.btn--danger:hover {
+  --btn-bg: oklch(38% 0.17 27);
+}
+
+.auth-wrapper {
+  max-width: 480px;
+  margin: var(--sp-8) auto;
+}
+.auth-footer-text {
+  text-align: center;
+  margin-top: var(--sp-4);
+  font-size: var(--fs-sm);
+  color: var(--ink-muted);
+}
+.user-menu-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-2);
+  padding: 0.35rem 0.8rem;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: var(--rad-pill);
+  font-size: var(--fs-sm);
+  font-weight: 500;
+}
+
