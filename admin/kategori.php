@@ -25,7 +25,7 @@ $kategoriList = $pdo->query("
 require_once __DIR__ . '/../includes/admin-header.php';
 ?>
 
-<div style="display:grid;grid-template-columns:1fr 340px;gap:var(--sp-6);align-items:start;">
+<div class="kategori-layout">
 
   <!-- DAFTAR KATEGORI -->
   <div class="admin-card">

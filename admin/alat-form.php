@@ -2,13 +2,13 @@
 require_once __DIR__ . '/../includes/init.php';
 
 $adminNav = 'alat';
-$kategoriList = $pdo->query("SELECT * FROM kategori ORDER BY nama ASC")->fetchAll();
-
 $id = (int)($_GET['id'] ?? 0);
 $isEdit = $id > 0;
+$kategoriList = $pdo->query("SELECT * FROM kategori ORDER BY nama ASC")->fetchAll();
+$kodeAlatBerikutnya = $isEdit ? '' : kode_alat_berikutnya($pdo->query("SELECT kode FROM alat WHERE kode REGEXP '^P[0-9]+$'")->fetchAll(PDO::FETCH_COLUMN));
 $alat = [
     'id'             => 0,
-    'kode'           => '',
+    'kode'           => $kodeAlatBerikutnya,
     'nama'           => '',
     'kategori_id'    => '',
     'harga_per_hari' => 30000,
@@ -52,9 +52,9 @@ require_once __DIR__ . '/../includes/admin-header.php';
     <div class="form-grid">
 
       <div class="form-field">
-        <label for="kode">Kode Alat <span class="req">*</span></label>
-        <input class="input" type="text" id="kode" name="kode" value="<?= e($alat['kode']) ?>" placeholder="Contoh: P01, P13, TND-01" required>
-        <span class="hint">Harus unik di seluruh sistem.</span>
+        <label for="kode">Kode Alat</label>
+        <input class="input" type="text" id="kode" value="<?= e($alat['kode']) ?>" readonly aria-readonly="true">
+        <span class="hint"><?= $isEdit ? 'Kode alat tersimpan.' : 'Kode berikutnya dibuat otomatis.' ?></span>
       </div>
 
       <div class="form-field">

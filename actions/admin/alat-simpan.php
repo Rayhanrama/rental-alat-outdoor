@@ -14,7 +14,7 @@ if (!verify_csrf()) {
 $id = (int)($_POST['id'] ?? 0);
 $isEdit = $id > 0;
 
-$kode = strtoupper(trim($_POST['kode'] ?? ''));
+$kode = trim($_POST['kode'] ?? '');
 $nama = trim($_POST['nama'] ?? '');
 $kategoriId = (int)($_POST['kategori_id'] ?? 0);
 $hargaPerHari = max(1000, (int)($_POST['harga_per_hari'] ?? 0));
@@ -27,23 +27,19 @@ $deskripsi = trim($_POST['deskripsi'] ?? '');
 $gambarUrl = trim($_POST['gambar_url'] ?? '');
 $populer = !empty($_POST['populer']) ? 1 : 0;
 
-if (empty($kode) || empty($nama) || $kategoriId <= 0) {
-    set_flash('danger', 'Kode, nama alat, dan kategori wajib diisi.');
+if (empty($nama) || $kategoriId <= 0 || ($isEdit && empty($kode))) {
+    set_flash('danger', 'Nama alat dan kategori wajib diisi.');
     redirect($isEdit ? 'admin/alat-form.php?id=' . $id : 'admin/alat-form.php');
 }
 
-// Cek keunikan kode
-$cekSql = "SELECT id FROM alat WHERE kode = ?";
-$cekParams = [$kode];
+// Cek keunikan kode untuk edit; kode baru selalu dibangkitkan server-side.
 if ($isEdit) {
-    $cekSql .= " AND id != ?";
-    $cekParams[] = $id;
-}
-$cek = $pdo->prepare($cekSql);
-$cek->execute($cekParams);
-if ($cek->fetch()) {
-    set_flash('danger', "Kode alat '{$kode}' sudah digunakan oleh produk lain.");
-    redirect($isEdit ? 'admin/alat-form.php?id=' . $id : 'admin/alat-form.php');
+    $cek = $pdo->prepare("SELECT id FROM alat WHERE kode = ? AND id != ?");
+    $cek->execute([$kode, $id]);
+    if ($cek->fetch()) {
+        set_flash('danger', "Kode alat '{$kode}' sudah digunakan oleh produk lain.");
+        redirect('admin/alat-form.php?id=' . $id);
+    }
 }
 
 // Handle gambar
@@ -80,17 +76,33 @@ if ($isEdit) {
     ]);
     set_flash('success', "Data alat '{$nama}' berhasil diperbarui.");
 } else {
-    $stmt = $pdo->prepare("
-        INSERT INTO alat 
-          (kode, nama, kategori_id, harga_per_hari, stok, status, kondisi, kapasitas, berat, deskripsi, gambar, populer) 
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-    ");
-    $stmt->execute([
-        $kode, $nama, $kategoriId, $hargaPerHari, $stok,
-        $status, $kondisi, $kapasitas, $berat, $deskripsi,
-        $gambar, $populer
-    ]);
-    set_flash('success', "Alat baru '{$nama}' berhasil ditambahkan ke katalog.");
+    $pdo->beginTransaction();
+    try {
+        $pdo->query("SELECT id FROM alat ORDER BY id DESC LIMIT 1 FOR UPDATE")->fetch();
+        $kode = kode_alat_berikutnya($pdo->query("SELECT kode FROM alat WHERE kode REGEXP '^P[0-9]+$'")->fetchAll(PDO::FETCH_COLUMN));
+        $stmt = $pdo->prepare("
+            INSERT INTO alat
+              (kode, nama, kategori_id, harga_per_hari, stok, status, kondisi, kapasitas, berat, deskripsi, gambar, populer)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ");
+        $stmt->execute([
+            $kode, $nama, $kategoriId, $hargaPerHari, $stok,
+            $status, $kondisi, $kapasitas, $berat, $deskripsi,
+            $gambar, $populer
+        ]);
+        $pdo->commit();
+    } catch (PDOException $e) {
+        if ($pdo->inTransaction()) $pdo->rollBack();
+        if ($e->getCode() === '23000') {
+            set_flash('warning', 'Kode alat berubah karena ada penambahan bersamaan. Silakan kirim ulang.');
+            redirect('admin/alat-form.php');
+        }
+        throw $e;
+    } catch (Throwable $e) {
+        if ($pdo->inTransaction()) $pdo->rollBack();
+        throw $e;
+    }
+    set_flash('success', "Alat baru '{$nama}' berhasil ditambahkan dengan kode {$kode}.");
 }
 
 redirect('admin/alat.php');

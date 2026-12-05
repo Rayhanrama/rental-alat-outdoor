@@ -264,7 +264,16 @@
   color: var(--ink);
 }
 
+.kategori-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(280px, 340px);
+  gap: var(--sp-6);
+  align-items: start;
+}
+
 @media (max-width: 992px) {
+  .kategori-layout { grid-template-columns: minmax(0, 1fr); }
+
   .admin-layout { flex-direction: column; }
   .admin-sidebar {
     width: 100%;

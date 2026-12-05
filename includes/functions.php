@@ -197,6 +197,42 @@ function upload_image(array $file, string $targetSubdir): array {
     ];
 }
 
+function kode_alat_berikutnya(array $kodeList): string {
+    $maks = 0;
+    foreach ($kodeList as $kode) {
+        if (preg_match('/^P([0-9]+)$/', (string)$kode, $matches)) {
+            $maks = max($maks, (int)$matches[1]);
+        }
+    }
+    return 'P' . ($maks + 1);
+}
+
+function status_sewa_bisa_diedit(string $status): bool {
+    return $status === 'menunggu';
+}
+
+function data_tanggal_sewa_valid(string $mulai, string $kembali, string $today): bool {
+    $start = DateTimeImmutable::createFromFormat('!Y-m-d', $mulai);
+    $end = DateTimeImmutable::createFromFormat('!Y-m-d', $kembali);
+    $min = DateTimeImmutable::createFromFormat('!Y-m-d', $today);
+    $dateErrors = DateTimeImmutable::getLastErrors();
+    return $start && $end && $min
+        && ($dateErrors === false || ($dateErrors['warning_count'] === 0 && $dateErrors['error_count'] === 0))
+        && $start->format('Y-m-d') === $mulai
+        && $end->format('Y-m-d') === $kembali
+        && $min->format('Y-m-d') === $today
+        && $mulai >= $today
+        && $kembali > $mulai;
+}
+
+function items_sewa_valid(array $items): bool {
+    if (empty($items)) return false;
+    foreach ($items as $item) {
+        if ((int)($item['alat_id'] ?? 0) <= 0 || (int)($item['jumlah'] ?? 0) <= 0) return false;
+    }
+    return true;
+}
+
 function status_sewa_badge(string $status): array {
     switch ($status) {
         case 'disetujui':

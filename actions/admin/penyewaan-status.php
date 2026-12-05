@@ -14,41 +14,82 @@ if (!verify_csrf()) {
 $id = (int)($_POST['id'] ?? 0);
 $status = trim($_POST['status'] ?? '');
 $alasan = trim($_POST['alasan_penolakan'] ?? '');
-
 $allowed = ['disetujui', 'ditolak', 'dipinjam', 'selesai', 'dibatalkan'];
-if (!in_array($status, $allowed)) {
+if (!in_array($status, $allowed, true)) {
     set_flash('danger', 'Status tidak valid.');
     redirect('admin/penyewaan.php');
 }
-
-if ($status === 'ditolak' && empty($alasan)) {
+if ($status === 'ditolak' && $alasan === '') {
     set_flash('danger', 'Alasan penolakan wajib diisi.');
     redirect('admin/penyewaan.php');
 }
 
+$transitions = [
+    'disetujui' => ['menunggu'],
+    'ditolak' => ['menunggu'],
+    'dipinjam' => ['disetujui'],
+    'selesai' => ['dipinjam'],
+    'dibatalkan' => ['disetujui'],
+];
+$requiredPhotos = [
+    'dipinjam' => ['foto_serah_keluar_1', 'foto_serah_keluar_2'],
+    'selesai' => ['foto_serah_kembali_1', 'foto_serah_kembali_2'],
+];
 $u = current_user();
+$uploadedPaths = [];
 
-$stmt = $pdo->prepare("SELECT kode FROM penyewaan WHERE id = ?");
-$stmt->execute([$id]);
-$kode = $stmt->fetchColumn();
+try {
+    $pdo->beginTransaction();
+    $stmt = $pdo->prepare('SELECT kode, status FROM penyewaan WHERE id = ? FOR UPDATE');
+    $stmt->execute([$id]);
+    $sewa = $stmt->fetch();
+    if (!$sewa) {
+        throw new RuntimeException('Data sewa tidak ditemukan.');
+    }
+    if (!in_array($sewa['status'], $transitions[$status], true)) {
+        throw new RuntimeException('Transisi status tidak valid. Muat ulang data penyewaan.');
+    }
 
-if (!$kode) {
-    set_flash('danger', 'Data sewa tidak ditemukan.');
-    redirect('admin/penyewaan.php');
+    $photoColumns = [];
+    foreach ($requiredPhotos[$status] ?? [] as $field) {
+        if (empty($_FILES[$field]) || $_FILES[$field]['error'] !== UPLOAD_ERR_OK) {
+            throw new RuntimeException('Dua foto bukti wajib diunggah untuk tahap ini.');
+        }
+        $upload = upload_image($_FILES[$field], 'serah-terima');
+        if (!$upload['success']) {
+            throw new RuntimeException('Gagal upload foto: ' . $upload['error']);
+        }
+        $uploadedPaths[] = $upload['path'];
+        $photoColumns[] = $field;
+    }
+
+    $sql = 'UPDATE penyewaan SET status = ?, admin_id = ?';
+    $params = [$status, $u['id']];
+    foreach ($photoColumns as $column) {
+        $sql .= ", `{$column}` = ?";
+        $params[] = $uploadedPaths[array_search($column, $photoColumns, true)];
+    }
+    if ($status === 'ditolak') {
+        $sql .= ', alasan_penolakan = ?';
+        $params[] = $alasan;
+    }
+    $sql .= ' WHERE id = ? AND status = ?';
+    $params[] = $id;
+    $params[] = $sewa['status'];
+    $up = $pdo->prepare($sql);
+    $up->execute($params);
+    if ($up->rowCount() !== 1) {
+        throw new RuntimeException('Status penyewaan berubah. Muat ulang data.');
+    }
+    $pdo->commit();
+    set_flash('success', "Status transaksi {$sewa['kode']} berhasil diubah menjadi '" . strtoupper($status) . "'.");
+} catch (Throwable $e) {
+    if ($pdo->inTransaction()) $pdo->rollBack();
+    foreach ($uploadedPaths as $path) {
+        $fullPath = dirname(__DIR__, 2) . '/' . $path;
+        if (is_file($fullPath)) @unlink($fullPath);
+    }
+    set_flash('danger', $e->getMessage());
 }
 
-$sql = "UPDATE penyewaan SET status = ?, admin_id = ?";
-$params = [$status, $u['id']];
-
-if ($status === 'ditolak') {
-    $sql .= ", alasan_penolakan = ?";
-    $params[] = $alasan;
-}
-$sql .= " WHERE id = ?";
-$params[] = $id;
-
-$up = $pdo->prepare($sql);
-$up->execute($params);
-
-set_flash('success', "Status transaksi {$kode} berhasil diubah menjadi '" . strtoupper($status) . "'.");
 redirect('admin/penyewaan.php');

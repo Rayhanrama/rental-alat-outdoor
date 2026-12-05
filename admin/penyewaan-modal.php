@@ -10,7 +10,7 @@ if ($id <= 0) {
 }
 
 $stmt = $pdo->prepare("
-    SELECT p.*, 
+    SELECT p.*,
            u.nama AS nama_penyewa, u.email AS email_penyewa, u.no_wa AS wa_penyewa, u.alamat AS alamat_penyewa,
            adm.nama AS nama_admin
     FROM penyewaan p
@@ -130,6 +130,27 @@ $st = status_sewa_badge($r['status']);
       </div>
     <?php endif; ?>
 
+    <?php
+      $fotoBukti = [
+          'Serah-terima keluar: kondisi barang' => $r['foto_serah_keluar_1'] ?? '',
+          'Serah-terima keluar: barang diserahkan' => $r['foto_serah_keluar_2'] ?? '',
+          'Pengembalian: kondisi barang' => $r['foto_serah_kembali_1'] ?? '',
+          'Pengembalian: penyewa menyerahkan barang' => $r['foto_serah_kembali_2'] ?? '',
+      ];
+      $fotoBukti = array_filter($fotoBukti);
+    ?>
+    <?php if ($fotoBukti): ?>
+      <div style="display:flex;flex-wrap:wrap;gap:var(--sp-3);margin-bottom:var(--sp-4);">
+        <?php foreach ($fotoBukti as $label => $path): ?>
+          <?php $src = strpos($path, 'http') === 0 ? $path : asset($path); ?>
+          <a href="<?= e($src) ?>" target="_blank" rel="noopener noreferrer" style="font-size:var(--fs-xs);">
+            <img src="<?= e($src) ?>" alt="<?= e($label) ?>" style="width:120px;height:90px;object-fit:cover;border-radius:var(--rad-sm);display:block;">
+            <?= e($label) ?>
+          </a>
+        <?php endforeach; ?>
+      </div>
+    <?php endif; ?>
+
     <?php if (!empty($r['alasan_penolakan'])): ?>
       <div style="margin-bottom:var(--sp-4);padding:var(--sp-3);background:var(--maint-bg);border-radius:var(--rad-sm);color:oklch(35% 0.16 27);font-size:var(--fs-sm);">
         <strong>Alasan Penolakan:</strong> <?= e($r['alasan_penolakan']) ?>
@@ -171,10 +192,12 @@ $st = status_sewa_badge($r['status']);
 
       <?php elseif ($r['status'] === 'disetujui'): ?>
         <div style="display:flex;gap:var(--sp-3);align-items:center;">
-          <form action="<?= url('actions/admin/penyewaan-status.php') ?>" method="POST" style="display:inline;">
+          <form action="<?= url('actions/admin/penyewaan-status.php') ?>" method="POST" enctype="multipart/form-data" style="display:grid;gap:var(--sp-2);max-width:420px;">
             <?= csrf_field() ?>
             <input type="hidden" name="id" value="<?= $r['id'] ?>">
             <input type="hidden" name="status" value="dipinjam">
+            <label>Foto barang sebelum diserahkan <input class="input" type="file" name="foto_serah_keluar_1" accept="image/jpeg,image/png,image/webp" required></label>
+            <label>Foto barang diserahkan ke penyewa <input class="input" type="file" name="foto_serah_keluar_2" accept="image/jpeg,image/png,image/webp" required></label>
             <button class="btn btn--primary" type="submit" onclick="return confirm('Konfirmasi serah terima alat ke penyewa?')">
               Serah Terima (Sedang Dipinjam)
             </button>
@@ -191,10 +214,12 @@ $st = status_sewa_badge($r['status']);
         </div>
 
       <?php elseif ($r['status'] === 'dipinjam'): ?>
-        <form action="<?= url('actions/admin/penyewaan-status.php') ?>" method="POST" style="display:inline;">
+        <form action="<?= url('actions/admin/penyewaan-status.php') ?>" method="POST" enctype="multipart/form-data" style="display:grid;gap:var(--sp-2);max-width:420px;">
           <?= csrf_field() ?>
           <input type="hidden" name="id" value="<?= $r['id'] ?>">
           <input type="hidden" name="status" value="selesai">
+          <label>Foto barang saat diterima kembali <input class="input" type="file" name="foto_serah_kembali_1" accept="image/jpeg,image/png,image/webp" required></label>
+          <label>Foto penyewa menyerahkan barang <input class="input" type="file" name="foto_serah_kembali_2" accept="image/jpeg,image/png,image/webp" required></label>
           <button class="btn btn--primary" type="submit" onclick="return confirm('Konfirmasi bahwa alat telah dikembalikan lengkap dan transaksi selesai?')">
             ✓ Konfirmasi Selesai (Alat Kembali)
           </button>

@@ -129,6 +129,29 @@ require_once __DIR__ . '/../includes/header.php';
                 <div><span>Total Biaya</span><b class="history-card__total"><?= rupiah($r['total']) ?></b></div>
               </div>
 
+              <?php
+                $fotoBukti = array_filter([
+                    'Barang sebelum diserahkan' => $r['foto_serah_keluar_1'] ?? '',
+                    'Barang diserahkan ke penyewa' => $r['foto_serah_keluar_2'] ?? '',
+                    'Barang saat diterima kembali' => $r['foto_serah_kembali_1'] ?? '',
+                    'Penyewa menyerahkan barang' => $r['foto_serah_kembali_2'] ?? '',
+                ]);
+              ?>
+              <?php if ($fotoBukti): ?>
+                <div style="margin-top:var(--sp-3);">
+                  <span style="font-size:var(--fs-xs);font-weight:600;text-transform:uppercase;color:var(--ink-muted);display:block;margin-bottom:6px;">Bukti Foto Serah-Terima:</span>
+                  <div style="display:flex;flex-wrap:wrap;gap:var(--sp-2);">
+                    <?php foreach ($fotoBukti as $label => $path): ?>
+                      <?php $src = strpos($path, 'http') === 0 ? $path : asset($path); ?>
+                      <a href="<?= e($src) ?>" target="_blank" rel="noopener noreferrer" style="font-size:var(--fs-xs);color:var(--ink-muted);">
+                        <img src="<?= e($src) ?>" alt="<?= e($label) ?>" style="width:96px;height:72px;object-fit:cover;border-radius:var(--rad-sm);display:block;margin-bottom:2px;">
+                        <?= e($label) ?>
+                      </a>
+                    <?php endforeach; ?>
+                  </div>
+                </div>
+              <?php endif; ?>
+
               <?php if (!empty($r['catatan'])): ?>
                 <div style="margin-top:var(--sp-3);font-size:var(--fs-sm);color:var(--ink-muted);">
                   <strong>Catatan pengajuan:</strong> <?= e($r['catatan']) ?>
@@ -145,6 +168,7 @@ require_once __DIR__ . '/../includes/header.php';
                 <a class="btn btn--ghost btn--sm" href="<?= url('pages/rental.php') ?>">Sewa lagi</a>
 
                 <?php if ($r['status'] === 'menunggu'): ?>
+                  <a class="btn btn--ghost btn--sm" href="<?= url('pages/rental-edit.php?id=' . (int)$r['id']) ?>">Edit Pengajuan</a>
                   <form action="<?= url('actions/rental-batal.php') ?>" method="POST" onsubmit="return confirm('Yakin ingin membatalkan pengajuan sewa <?= e(addslashes($r['kode'])) ?>?')" style="display:inline;">
                     <?= csrf_field() ?>
                     <input type="hidden" name="penyewaan_id" value="<?= $r['id'] ?>">
