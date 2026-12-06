@@ -18,6 +18,7 @@ desktop.ini
 # ===== Temp / log =====
 *.log
 *.tmp
+storage/
 
 # ===== Konfigurasi Lokal =====
 config/database.php

@@ -41,7 +41,7 @@ require_once __DIR__ . '/includes/header.php';
   <!-- ================= HERO ================= -->
   <section class="hero hero--placeholder" aria-labelledby="hero-title">
     <div class="hero__media" aria-hidden="true">
-      <img src="<?= asset('assets/images/hero/hero-mountain.jpg') ?>" alt="" onerror="this.style.display='none'">
+      <img src="<?= asset('assets/images/hero/gambar1.jpeg') ?>" alt="Dua pendaki berjalan di punggungan gunung saat matahari terbit" onerror="this.style.display='none'">
     </div>
     <div class="hero__overlay" aria-hidden="true"></div>
 
