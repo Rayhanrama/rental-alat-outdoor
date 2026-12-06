@@ -213,6 +213,34 @@
   display: block;
 }
 
+/* Kode sewa pada tabel transaksi: teks tautan, bukan tombol kapsul
+   agar kode panjang (mis. R-20261206-0060) tidak terpotong jadi banyak baris. */
+.sewa-kode {
+  display: inline-block;
+  padding: 0;
+  border: 0;
+  background: none;
+  font-family: inherit;
+  font-size: var(--fs-sm);
+  font-weight: 700;
+  color: var(--forest);
+  white-space: nowrap;
+  text-decoration: underline;
+  text-decoration-color: transparent;
+  text-underline-offset: 3px;
+  cursor: pointer;
+  transition: color var(--t-fast), text-decoration-color var(--t-fast);
+}
+.sewa-kode:hover {
+  color: var(--forest-deep);
+  text-decoration-color: currentColor;
+}
+.sewa-kode:focus-visible {
+  outline: 2px solid var(--forest);
+  outline-offset: 2px;
+  border-radius: 2px;
+}
+
 /* Action buttons in tables */
 .action-group {
   display: inline-flex;

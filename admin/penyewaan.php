@@ -112,11 +112,11 @@ require_once __DIR__ . '/../includes/admin-header.php';
           <?php foreach ($sewaList as $r): ?>
             <?php $st = status_sewa_badge($r['status']); ?>
             <tr>
-              <td>
-                <button type="button" class="btn btn--ghost btn--sm" style="font-weight:700;padding:2px 6px;text-align:left;" onclick="openSewaModal(<?= $r['id'] ?>)">
+              <td style="white-space:nowrap;">
+                <button type="button" class="sewa-kode" onclick="openSewaModal(<?= $r['id'] ?>)">
                   <?= e($r['kode']) ?>
                 </button>
-                <div style="font-size:var(--fs-xs);color:var(--ink-muted);padding-left:6px;"><?= format_tanggal($r['created_at']) ?></div>
+                <div style="font-size:var(--fs-xs);color:var(--ink-muted);"><?= format_tanggal($r['created_at']) ?></div>
               </td>
               <td>
                 <div><b><?= e($r['nama_penyewa']) ?></b></div>
