@@ -159,8 +159,9 @@ require_once __DIR__ . '/../includes/header.php';
               <?php endif; ?>
 
               <?php if (!empty($r['alasan_penolakan'])): ?>
+                <?php $isBatal = $r['status'] === 'dibatalkan'; ?>
                 <div style="margin-top:var(--sp-3);padding:var(--sp-2) var(--sp-3);background:var(--maint-bg);border-radius:var(--rad-sm);font-size:var(--fs-sm);color:oklch(35% 0.16 27);">
-                  <strong>Alasan penolakan dari admin:</strong> <?= e($r['alasan_penolakan']) ?>
+                  <strong>Alasan <?= $isBatal ? 'pembatalan' : 'penolakan' ?> dari admin:</strong> <?= e($r['alasan_penolakan']) ?>
                 </div>
               <?php endif; ?>
 

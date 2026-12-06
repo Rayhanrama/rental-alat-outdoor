@@ -152,8 +152,9 @@ $st = status_sewa_badge($r['status']);
     <?php endif; ?>
 
     <?php if (!empty($r['alasan_penolakan'])): ?>
+      <?php $isBatal = $r['status'] === 'dibatalkan'; ?>
       <div style="margin-bottom:var(--sp-4);padding:var(--sp-3);background:var(--maint-bg);border-radius:var(--rad-sm);color:oklch(35% 0.16 27);font-size:var(--fs-sm);">
-        <strong>Alasan Penolakan:</strong> <?= e($r['alasan_penolakan']) ?>
+        <strong>Alasan <?= $isBatal ? 'Pembatalan' : 'Penolakan' ?>:</strong> <?= e($r['alasan_penolakan']) ?>
       </div>
     <?php endif; ?>
 
@@ -191,35 +192,64 @@ $st = status_sewa_badge($r['status']);
         </div>
 
       <?php elseif ($r['status'] === 'disetujui'): ?>
-        <div style="display:flex;gap:var(--sp-3);align-items:center;">
-          <form action="<?= url('actions/admin/penyewaan-status.php') ?>" method="POST" enctype="multipart/form-data" style="display:grid;gap:var(--sp-2);max-width:420px;">
+        <div style="display:grid;gap:var(--sp-4);">
+          <!-- SERAH TERIMA -->
+          <form action="<?= url('actions/admin/penyewaan-status.php') ?>" method="POST" enctype="multipart/form-data"
+                style="display:grid;gap:var(--sp-3);">
             <?= csrf_field() ?>
             <input type="hidden" name="id" value="<?= $r['id'] ?>">
             <input type="hidden" name="status" value="dipinjam">
-            <label>Foto barang sebelum diserahkan <input class="input" type="file" name="foto_serah_keluar_1" accept="image/jpeg,image/png,image/webp" required></label>
-            <label>Foto barang diserahkan ke penyewa <input class="input" type="file" name="foto_serah_keluar_2" accept="image/jpeg,image/png,image/webp" required></label>
+            <div class="form-field">
+              <label for="fsk1">Foto barang sebelum diserahkan <span class="req">*</span></label>
+              <input class="input" type="file" id="fsk1" name="foto_serah_keluar_1" accept="image/jpeg,image/png,image/webp" required>
+            </div>
+            <div class="form-field">
+              <label for="fsk2">Foto barang diserahkan ke penyewa <span class="req">*</span></label>
+              <input class="input" type="file" id="fsk2" name="foto_serah_keluar_2" accept="image/jpeg,image/png,image/webp" required>
+            </div>
             <button class="btn btn--primary" type="submit" onclick="return confirm('Konfirmasi serah terima alat ke penyewa?')">
-              Serah Terima (Sedang Dipinjam)
+              ✓ Serah Terima (Sedang Dipinjam)
             </button>
           </form>
 
-          <form action="<?= url('actions/admin/penyewaan-status.php') ?>" method="POST" style="display:inline;">
-            <?= csrf_field() ?>
-            <input type="hidden" name="id" value="<?= $r['id'] ?>">
-            <input type="hidden" name="status" value="dibatalkan">
-            <button class="btn btn--ghost btn--sm" type="submit" onclick="return confirm('Batalkan transaksi sewa ini?')">
-              Batalkan
-            </button>
-          </form>
+          <!-- PEMBATALAN -->
+          <details style="border:1px solid var(--line);border-radius:var(--rad-sm);padding:var(--sp-3);background:var(--cream);">
+            <summary style="cursor:pointer;font-size:var(--fs-sm);font-weight:600;color:oklch(45% 0.16 27);">
+              ✕ Batalkan Transaksi...
+            </summary>
+            <form action="<?= url('actions/admin/penyewaan-status.php') ?>" method="POST"
+                  style="display:grid;gap:var(--sp-2);margin-top:var(--sp-3);">
+              <?= csrf_field() ?>
+              <input type="hidden" name="id" value="<?= $r['id'] ?>">
+              <input type="hidden" name="status" value="dibatalkan">
+              <div class="form-field">
+                <label for="alasanBatal">Alasan pembatalan <span class="req">*</span></label>
+                <textarea class="textarea" id="alasanBatal" name="alasan_penolakan" rows="2" required
+                          placeholder="Contoh: stok alat rusak saat pengecekan, jadwal bentrok, dll."></textarea>
+                <span class="hint">Alasan ini akan ditampilkan kepada penyewa.</span>
+              </div>
+              <button class="btn btn--danger btn--sm" type="submit" style="justify-self:start;"
+                      onclick="return confirm('Yakin ingin membatalkan transaksi ini?')">
+                Konfirmasi Batalkan
+              </button>
+            </form>
+          </details>
         </div>
 
       <?php elseif ($r['status'] === 'dipinjam'): ?>
-        <form action="<?= url('actions/admin/penyewaan-status.php') ?>" method="POST" enctype="multipart/form-data" style="display:grid;gap:var(--sp-2);max-width:420px;">
+        <form action="<?= url('actions/admin/penyewaan-status.php') ?>" method="POST" enctype="multipart/form-data"
+              style="display:grid;gap:var(--sp-3);">
           <?= csrf_field() ?>
           <input type="hidden" name="id" value="<?= $r['id'] ?>">
           <input type="hidden" name="status" value="selesai">
-          <label>Foto barang saat diterima kembali <input class="input" type="file" name="foto_serah_kembali_1" accept="image/jpeg,image/png,image/webp" required></label>
-          <label>Foto penyewa menyerahkan barang <input class="input" type="file" name="foto_serah_kembali_2" accept="image/jpeg,image/png,image/webp" required></label>
+          <div class="form-field">
+            <label for="fskb1">Foto barang saat diterima kembali <span class="req">*</span></label>
+            <input class="input" type="file" id="fskb1" name="foto_serah_kembali_1" accept="image/jpeg,image/png,image/webp" required>
+          </div>
+          <div class="form-field">
+            <label for="fskb2">Foto penyewa menyerahkan barang <span class="req">*</span></label>
+            <input class="input" type="file" id="fskb2" name="foto_serah_kembali_2" accept="image/jpeg,image/png,image/webp" required>
+          </div>
           <button class="btn btn--primary" type="submit" onclick="return confirm('Konfirmasi bahwa alat telah dikembalikan lengkap dan transaksi selesai?')">
             ✓ Konfirmasi Selesai (Alat Kembali)
           </button>

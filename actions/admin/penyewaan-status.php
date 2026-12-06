@@ -19,8 +19,10 @@ if (!in_array($status, $allowed, true)) {
     set_flash('danger', 'Status tidak valid.');
     redirect('admin/penyewaan.php');
 }
-if ($status === 'ditolak' && $alasan === '') {
-    set_flash('danger', 'Alasan penolakan wajib diisi.');
+// Penolakan maupun pembatalan wajib disertai alasan agar penyewa tahu sebabnya.
+if (in_array($status, ['ditolak', 'dibatalkan'], true) && $alasan === '') {
+    $label = $status === 'ditolak' ? 'penolakan' : 'pembatalan';
+    set_flash('danger', 'Alasan ' . $label . ' wajib diisi.');
     redirect('admin/penyewaan.php');
 }
 
@@ -69,7 +71,7 @@ try {
         $sql .= ", `{$column}` = ?";
         $params[] = $uploadedPaths[array_search($column, $photoColumns, true)];
     }
-    if ($status === 'ditolak') {
+    if (in_array($status, ['ditolak', 'dibatalkan'], true)) {
         $sql .= ', alasan_penolakan = ?';
         $params[] = $alasan;
     }
