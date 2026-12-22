@@ -129,4 +129,7 @@ check($sessionHandler->write('sess-1', 'user|s:4:"test";') === true, 'DbSessionH
 check($sessionHandler->read('sess-1') === 'user|s:4:"test";', 'DbSessionHandler reads session');
 check($sessionHandler->destroy('sess-1') === true && $sessionHandler->read('sess-1') === '', 'DbSessionHandler destroys session');
 
+$alatForm = file_get_contents(__DIR__ . '/../admin/alat-form.php');
+check(str_contains($alatForm, 'id="kode" name="kode"'), 'alat-form submits kode on edit');
+
 fwrite(STDOUT, "PASS: feature checks\n");

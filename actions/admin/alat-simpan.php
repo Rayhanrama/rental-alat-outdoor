@@ -27,6 +27,12 @@ $deskripsi = trim($_POST['deskripsi'] ?? '');
 $gambarUrl = trim($_POST['gambar_url'] ?? '');
 $populer = !empty($_POST['populer']) ? 1 : 0;
 
+if ($isEdit && empty($kode)) {
+    $kodeStmt = $pdo->prepare("SELECT kode FROM alat WHERE id = ?");
+    $kodeStmt->execute([$id]);
+    $kode = trim((string)($kodeStmt->fetchColumn() ?: ''));
+}
+
 if (empty($nama) || $kategoriId <= 0 || ($isEdit && empty($kode))) {
     set_flash('danger', 'Nama alat dan kategori wajib diisi.');
     redirect($isEdit ? 'admin/alat-form.php?id=' . $id : 'admin/alat-form.php');

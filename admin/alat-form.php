@@ -53,7 +53,7 @@ require_once __DIR__ . '/../includes/admin-header.php';
 
       <div class="form-field">
         <label for="kode">Kode Alat</label>
-        <input class="input" type="text" id="kode" value="<?= e($alat['kode']) ?>" readonly aria-readonly="true">
+        <input class="input" type="text" id="kode" name="kode" value="<?= e($alat['kode']) ?>" readonly aria-readonly="true">
         <span class="hint"><?= $isEdit ? 'Kode alat tersimpan.' : 'Kode berikutnya dibuat otomatis.' ?></span>
       </div>
 
