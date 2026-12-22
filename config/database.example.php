@@ -2,7 +2,10 @@
 // Konfigurasi database otomatis mendukung environment variables (Vercel + Supabase PostgreSQL)
 // maupun fallback ke MySQL lokal (XAMPP/Laragon).
 
-$envUrl = getenv('DATABASE_URL') ?: getenv('SUPABASE_DB_URL') ?: getenv('POSTGRES_URL') ?: '';
+$dbPassEnv = getenv('DB_PASS');
+$envUrl = ($dbPassEnv === false || $dbPassEnv === '')
+    ? (getenv('DATABASE_URL') ?: getenv('SUPABASE_DB_URL') ?: getenv('POSTGRES_URL') ?: '')
+    : '';
 
 if ($envUrl !== '') {
     $parts = parse_url($envUrl);
