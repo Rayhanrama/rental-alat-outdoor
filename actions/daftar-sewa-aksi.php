@@ -31,14 +31,20 @@ if ($action === 'tambah') {
         redirect($redirectTarget);
     }
 
+    $sisaStok = hitung_stok_hari_ini($pdo, $alatId);
+    if ($sisaStok <= 0) {
+        set_flash('warning', "Stok '{$alat['nama']}' sedang habis untuk hari ini. Pilih langsung di Form Rental jika ingin menyewa di tanggal lain.");
+        redirect($redirectTarget);
+    }
+
     // Tambahkan atau akumulasi jumlah
     $current = (int)($_SESSION['daftar_sewa'][$alatId] ?? 0);
     $newTotal = $current + $jumlah;
 
-    if ($newTotal > (int)$alat['stok']) {
-        $newTotal = (int)$alat['stok'];
+    if ($newTotal > $sisaStok) {
+        $newTotal = $sisaStok;
         $_SESSION['daftar_sewa'][$alatId] = $newTotal;
-        set_flash('warning', "Jumlah '{$alat['nama']}' disesuaikan dengan total stok maksimal ({$alat['stok']} unit).");
+        set_flash('warning', "Jumlah '{$alat['nama']}' disesuaikan dengan stok tersedia saat ini ({$sisaStok} unit).");
     } else {
         $_SESSION['daftar_sewa'][$alatId] = $newTotal;
         set_flash('success', "{$jumlah}x '{$alat['nama']}' berhasil dimasukkan ke Daftar Sewa!");

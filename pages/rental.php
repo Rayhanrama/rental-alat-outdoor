@@ -14,17 +14,22 @@ $alatList = $pdo->query("
     ORDER BY a.nama ASC
 ")->fetchAll();
 
+$defaultMulai = date('Y-m-d');
+$defaultKembali = date('Y-m-d', strtotime('+2 days'));
+$stokMap = hitung_semua_stok_tersedia($pdo, $defaultMulai, $defaultKembali);
+
 // Ambil isi Daftar Sewa dari session
 $initialCart = [];
 if (!empty($_SESSION['daftar_sewa']) && is_array($_SESSION['daftar_sewa'])) {
     foreach ($_SESSION['daftar_sewa'] as $aid => $qty) {
         foreach ($alatList as $a) {
             if ((int)$a['id'] === (int)$aid) {
+                $sisa = $stokMap[(int)$a['id']] ?? 0;
                 $initialCart[] = [
                     'alat_id' => (int)$a['id'],
                     'nama'    => $a['nama'],
                     'harga'   => (int)$a['harga_per_hari'],
-                    'stok'    => (int)$a['stok'],
+                    'stok'    => $sisa,
                     'jumlah'  => max(1, (int)$qty),
                 ];
                 break;
@@ -45,11 +50,12 @@ if ($selectedAlatId > 0) {
     if (!$exists) {
         foreach ($alatList as $a) {
             if ((int)$a['id'] === $selectedAlatId) {
+                $sisa = $stokMap[(int)$a['id']] ?? 0;
                 $initialCart[] = [
                     'alat_id' => (int)$a['id'],
                     'nama'    => $a['nama'],
                     'harga'   => (int)$a['harga_per_hari'],
-                    'stok'    => (int)$a['stok'],
+                    'stok'    => $sisa,
                     'jumlah'  => 1,
                 ];
                 break;
@@ -118,12 +124,12 @@ require_once __DIR__ . '/../includes/header.php';
             <div class="form-grid" style="margin-bottom:var(--sp-6);">
               <div class="form-field">
                 <label for="mulai">Tanggal mulai rental <span class="req">*</span></label>
-                <input class="input" type="date" id="mulai" name="mulai" min="<?= date('Y-m-d') ?>" value="<?= date('Y-m-d') ?>" required>
+                <input class="input" type="date" id="mulai" name="mulai" min="<?= $defaultMulai ?>" value="<?= $defaultMulai ?>" required>
               </div>
 
               <div class="form-field">
                 <label for="kembali">Tanggal pengembalian <span class="req">*</span></label>
-                <input class="input" type="date" id="kembali" name="kembali" min="<?= date('Y-m-d', strtotime('+1 day')) ?>" value="<?= date('Y-m-d', strtotime('+2 days')) ?>" required>
+                <input class="input" type="date" id="kembali" name="kembali" min="<?= date('Y-m-d', strtotime('+1 day')) ?>" value="<?= $defaultKembali ?>" required>
               </div>
             </div>
 
@@ -136,8 +142,9 @@ require_once __DIR__ . '/../includes/header.php';
                   <select class="select" id="alatSelect">
                     <option value="">— Pilih alat outdoor —</option>
                     <?php foreach ($alatList as $a): ?>
-                      <option value="<?= $a['id'] ?>" data-nama="<?= e($a['nama']) ?>" data-price="<?= $a['harga_per_hari'] ?>" data-stok="<?= $a['stok'] ?>">
-                        <?= e($a['nama']) ?> — <?= rupiah($a['harga_per_hari']) ?>/hari (Stok: <?= $a['stok'] ?>)
+                      <?php $sisaStok = $stokMap[(int)$a['id']] ?? 0; ?>
+                      <option value="<?= $a['id'] ?>" data-nama="<?= e($a['nama']) ?>" data-price="<?= $a['harga_per_hari'] ?>" data-stok="<?= $sisaStok ?>" <?= $sisaStok <= 0 ? 'disabled' : '' ?>>
+                        <?= e($a['nama']) ?> — <?= rupiah($a['harga_per_hari']) ?>/hari (<?= $sisaStok > 0 ? 'Stok tersedia: ' . $sisaStok : 'Stok habis di tanggal ini' ?>)
                       </option>
                     <?php endforeach; ?>
                   </select>
@@ -278,12 +285,22 @@ function renderCart() {
     totalPerDay += subPerDay;
     totalQty += item.jumlah;
 
+    var maxAllowed = Math.max(1, item.stok);
+    var stockInfo = '';
+    if (item.stok <= 0) {
+      stockInfo = '<div style="font-size:0.75rem;color:oklch(45% 0.16 27);margin-top:2px;">Stok habis di tanggal ini</div>';
+    } else if (item.jumlah > item.stok) {
+      stockInfo = '<div style="font-size:0.75rem;color:oklch(45% 0.16 27);margin-top:2px;">Melebihi stok tersedia (' + item.stok + ' unit)</div>';
+    } else {
+      stockInfo = '<div class="text-muted" style="font-size:0.75rem;margin-top:2px;">Tersedia: ' + item.stok + ' unit</div>';
+    }
+
     var tr = document.createElement('tr');
     tr.innerHTML =
-      '<td><b>' + escapeHtml(item.nama) + '</b></td>' +
+      '<td><b>' + escapeHtml(item.nama) + '</b>' + stockInfo + '</td>' +
       '<td>' + formatRp(item.harga) + '</td>' +
       '<td>' +
-        '<input class="input" type="number" min="1" max="20" value="' + item.jumlah + '" style="padding:0.25rem 0.5rem;font-size:0.875rem;" onchange="updateCartQty(' + idx + ', this.value)">' +
+        '<input class="input" type="number" min="1" max="' + maxAllowed + '" value="' + item.jumlah + '" style="padding:0.25rem 0.5rem;font-size:0.875rem;" onchange="updateCartQty(' + idx + ', this.value)">' +
       '</td>' +
       '<td><strong>' + formatRp(subPerDay) + '</strong></td>' +
       '<td style="text-align:center;">' +
@@ -308,6 +325,11 @@ function renderCart() {
 function updateCartQty(idx, val) {
   var q = parseInt(val, 10);
   if (isNaN(q) || q < 1) q = 1;
+  var maxStok = cart[idx].stok;
+  if (maxStok > 0 && q > maxStok) {
+    q = maxStok;
+    alert("Stok tersedia untuk '" + cart[idx].nama + "' pada tanggal ini hanya " + maxStok + ' unit.');
+  }
   cart[idx].jumlah = q;
   renderCart();
 }
@@ -328,6 +350,65 @@ document.addEventListener('DOMContentLoaded', function() {
   var mulaiInput = document.getElementById('mulai');
   var kembaliInput = document.getElementById('kembali');
 
+  function syncQtyInputLimit() {
+    var opt = sel.options[sel.selectedIndex];
+    if (!sel.value || !opt) {
+      qtyInput.max = 20;
+      return;
+    }
+    var aid = parseInt(sel.value, 10);
+    var stok = parseInt(opt.getAttribute('data-stok'), 10) || 0;
+    var inCart = 0;
+    for (var i = 0; i < cart.length; i++) {
+      if (cart[i].alat_id === aid) {
+        inCart = cart[i].jumlah;
+        break;
+      }
+    }
+    var sisaBisaTambah = Math.max(1, stok - inCart);
+    qtyInput.max = sisaBisaTambah;
+    if (parseInt(qtyInput.value, 10) > sisaBisaTambah) {
+      qtyInput.value = sisaBisaTambah;
+    }
+  }
+
+  function refreshStokByDates() {
+    var m = mulaiInput.value;
+    var k = kembaliInput.value;
+    if (!m || !k || k <= m) return;
+
+    fetch('<?= url("actions/cek-stok.php") ?>?mulai=' + encodeURIComponent(m) + '&kembali=' + encodeURIComponent(k))
+      .then(function(res) { return res.ok ? res.json() : null; })
+      .then(function(data) {
+        if (!data || !data.ok || !data.stok) return;
+        for (var i = 0; i < sel.options.length; i++) {
+          var opt = sel.options[i];
+          if (!opt.value) continue;
+          var aid = parseInt(opt.value, 10);
+          var sisa = typeof data.stok[aid] === 'number' ? data.stok[aid] : parseInt(opt.getAttribute('data-stok'), 10) || 0;
+          var nama = opt.getAttribute('data-nama');
+          var price = parseInt(opt.getAttribute('data-price'), 10) || 0;
+          opt.setAttribute('data-stok', sisa);
+          opt.disabled = sisa <= 0;
+          opt.textContent = nama + ' — ' + formatRp(price) + '/hari (' + (sisa > 0 ? 'Stok tersedia: ' + sisa : 'Stok habis di tanggal ini') + ')';
+          if (sel.value === opt.value && sisa <= 0) {
+            sel.value = '';
+          }
+        }
+        for (var j = 0; j < cart.length; j++) {
+          var cid = cart[j].alat_id;
+          if (typeof data.stok[cid] === 'number') {
+            cart[j].stok = data.stok[cid];
+          }
+        }
+        syncQtyInputLimit();
+        renderCart();
+      })
+      .catch(function() {});
+  }
+
+  sel.addEventListener('change', syncQtyInputLimit);
+
   btnAdd.addEventListener('click', function() {
     var opt = sel.options[sel.selectedIndex];
     if (!sel.value || !opt) {
@@ -340,16 +421,29 @@ document.addEventListener('DOMContentLoaded', function() {
     var stok = parseInt(opt.getAttribute('data-stok'), 10) || 0;
     var qty = Math.max(1, parseInt(qtyInput.value, 10) || 1);
 
-    // Cek apakah alat sudah ada di keranjang, jika ada tambahkan jumlahnya
-    var found = false;
+    if (stok <= 0) {
+      alert("Stok '" + nama + "' sedang habis pada tanggal yang dipilih.");
+      return;
+    }
+
+    // Cek apakah alat sudah ada di keranjang, jika ada tambahkan jumlahnya (maks stok tersedia)
+    var foundIdx = -1;
     for (var i = 0; i < cart.length; i++) {
       if (cart[i].alat_id === aid) {
-        cart[i].jumlah += qty;
-        found = true;
+        foundIdx = i;
         break;
       }
     }
-    if (!found) {
+    var existingQty = foundIdx >= 0 ? cart[foundIdx].jumlah : 0;
+    if (existingQty + qty > stok) {
+      alert("Stok tersedia untuk '" + nama + "' pada tanggal tersebut hanya " + stok + ' unit' + (existingQty > 0 ? ' (sudah ada ' + existingQty + ' unit di daftar).' : '.'));
+      return;
+    }
+
+    if (foundIdx >= 0) {
+      cart[foundIdx].jumlah += qty;
+      cart[foundIdx].stok = stok;
+    } else {
       cart.push({
         alat_id: aid,
         nama: nama,
@@ -361,6 +455,7 @@ document.addEventListener('DOMContentLoaded', function() {
 
     sel.value = '';
     qtyInput.value = 1;
+    syncQtyInputLimit();
     renderCart();
   });
 
@@ -372,9 +467,13 @@ document.addEventListener('DOMContentLoaded', function() {
     }
     kembaliInput.min = mulaiInput.value;
     renderCart();
+    refreshStokByDates();
   });
 
-  kembaliInput.addEventListener('change', renderCart);
+  kembaliInput.addEventListener('change', function() {
+    renderCart();
+    refreshStokByDates();
+  });
 
   // Validasi form saat submit
   document.getElementById('rentalForm').addEventListener('submit', function(e) {
@@ -382,9 +481,18 @@ document.addEventListener('DOMContentLoaded', function() {
       e.preventDefault();
       alert('Pilih minimal satu alat outdoor ke daftar sewa sebelum mengirim pengajuan.');
       sel.focus();
+      return;
+    }
+    for (var i = 0; i < cart.length; i++) {
+      if (cart[i].stok <= 0 || cart[i].jumlah > cart[i].stok) {
+        e.preventDefault();
+        alert("Jumlah sewa '" + cart[i].nama + "' melebihi stok tersedia (" + cart[i].stok + ' unit) pada tanggal yang dipilih. Silakan sesuaikan jumlah atau tanggal.');
+        return;
+      }
     }
   });
 
+  syncQtyInputLimit();
   renderCart();
 });
 </script>

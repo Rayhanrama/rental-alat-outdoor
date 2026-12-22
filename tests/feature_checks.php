@@ -29,7 +29,7 @@ check(str_contains($editHandler, 'DELETE FROM penyewaan_detail'), 'edit replaces
 check(str_contains($editHandler, 'hitung_stok_tersedia'), 'edit rechecks current stock');
 $codeHandler = file_get_contents(__DIR__ . '/../actions/admin/alat-simpan.php');
 check(str_contains($codeHandler, "SELECT id FROM alat ORDER BY id DESC LIMIT 1 FOR UPDATE"), 'new asset numbering locks inventory');
-check(str_contains($codeHandler, "if (\$e->getCode() === '23000')"), 'asset code uniqueness conflict handled');
+check(str_contains($codeHandler, "'23000'") && str_contains($codeHandler, "'23505'"), 'asset code uniqueness conflict handled for MySQL and PostgreSQL');
 
 $statusHandler = file_get_contents(__DIR__ . '/../actions/admin/penyewaan-status.php');
 check(str_contains($statusHandler, "'disetujui' => ['menunggu']"), 'approval only allowed from pending');
@@ -61,5 +61,72 @@ $category = file_get_contents(__DIR__ . '/../admin/kategori.php');
 $adminCss = file_get_contents(__DIR__ . '/../css/admin.css');
 check(str_contains($category, 'kategori-layout'), 'category page uses responsive layout class');
 check(str_contains($adminCss, '.kategori-layout'), 'admin CSS styles category layout');
+
+// Dynamic stock calculation checks with SQLite in-memory DB
+$memPdo = new PDO('sqlite::memory:');
+$memPdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
+$memPdo->setAttribute(PDO::ATTR_DEFAULT_FETCH_MODE, PDO::FETCH_ASSOC);
+$memPdo->exec('CREATE TABLE alat (id INTEGER PRIMARY KEY, stok INTEGER NOT NULL, status TEXT NOT NULL)');
+$memPdo->exec('CREATE TABLE penyewaan (id INTEGER PRIMARY KEY, tanggal_mulai TEXT NOT NULL, tanggal_kembali TEXT NOT NULL, status TEXT NOT NULL)');
+$memPdo->exec('CREATE TABLE penyewaan_detail (id INTEGER PRIMARY KEY, penyewaan_id INTEGER NOT NULL, alat_id INTEGER NOT NULL, jumlah INTEGER NOT NULL)');
+
+$memPdo->exec("INSERT INTO alat (id, stok, status) VALUES (1, 3, 'tersedia'), (2, 4, 'maintenance'), (3, 2, 'tersedia')");
+$memPdo->exec("INSERT INTO penyewaan (id, tanggal_mulai, tanggal_kembali, status) VALUES
+    (1, '2026-12-23', '2026-12-25', 'menunggu'),
+    (2, '2026-12-24', '2026-12-26', 'dipinjam'),
+    (3, '2026-12-23', '2026-12-25', 'selesai'),
+    (4, '2026-12-23', '2026-12-25', 'ditolak'),
+    (5, '2026-12-23', '2026-12-25', 'dibatalkan')");
+$memPdo->exec("INSERT INTO penyewaan_detail (id, penyewaan_id, alat_id, jumlah) VALUES
+    (1, 1, 1, 1),
+    (2, 2, 1, 1),
+    (3, 3, 1, 2),
+    (4, 4, 1, 2),
+    (5, 5, 1, 2)");
+
+check(hitung_stok_tersedia($memPdo, 1, '2026-12-23', '2026-12-24') === 2, 'today rental reduces available stock from 3 to 2');
+check(hitung_stok_tersedia($memPdo, 1, '2026-12-24', '2026-12-25') === 1, 'overlapping rentals reduce available stock to 1');
+check(hitung_stok_tersedia($memPdo, 1, '2026-12-26', '2026-12-28') === 3, 'non-overlapping future dates retain full stock');
+check(hitung_stok_tersedia($memPdo, 1, '2026-12-23', '2026-12-24', 1) === 3, 'excluding own rental restores stock during edit');
+check(hitung_stok_tersedia($memPdo, 2, '2026-12-23', '2026-12-25') === 0, 'maintenance tool always has 0 available stock');
+
+$batch = hitung_semua_stok_tersedia($memPdo, '2026-12-23', '2026-12-25');
+check(($batch[1] ?? -1) === 1 && ($batch[2] ?? -1) === 0 && ($batch[3] ?? -1) === 2, 'batch stock helper computes all tool stocks accurately');
+
+$rentalPage = file_get_contents(__DIR__ . '/../pages/rental.php');
+check(str_contains($rentalPage, 'hitung_semua_stok_tersedia'), 'rental form uses available stock instead of raw total stock');
+check(str_contains($rentalPage, 'actions/cek-stok.php'), 'rental form refreshes stock dynamically by selected dates');
+
+$cartAction = file_get_contents(__DIR__ . '/../actions/daftar-sewa-aksi.php');
+check(str_contains($cartAction, 'hitung_stok_hari_ini'), 'daftar-sewa-aksi validates against available stock');
+
+$adminAlat = file_get_contents(__DIR__ . '/../admin/alat.php');
+check(str_contains($adminAlat, 'hitung_semua_stok_tersedia'), 'admin alat page displays available vs total stock');
+
+$detailPage = file_get_contents(__DIR__ . '/../pages/detail.php');
+check(str_contains($detailPage, 'Stok Tersedia Hari Ini'), 'detail page displays available stock today');
+
+// Vercel + Supabase compatibility checks
+$vercelJson = json_decode(file_get_contents(__DIR__ . '/../vercel.json'), true);
+check(is_array($vercelJson) && !empty($vercelJson['functions']['api/index.php']['runtime']), 'vercel.json configures vercel-php runtime');
+check(is_file(__DIR__ . '/../api/index.php'), 'Vercel router api/index.php exists');
+
+$pgSchema = file_get_contents(__DIR__ . '/../database/supabase_postgres.sql');
+foreach (['CREATE TABLE users', 'CREATE TABLE kategori', 'CREATE TABLE alat', 'CREATE TABLE penyewaan', 'CREATE TABLE penyewaan_detail', 'CREATE TABLE sessions', 'setval('] as $pgToken) {
+    check(str_contains($pgSchema, $pgToken), "Supabase schema contains {$pgToken}");
+}
+
+$initPhp = file_get_contents(__DIR__ . '/../includes/init.php');
+check(str_contains($initPhp, 'pgsql:') && str_contains($initPhp, 'DbSessionHandler'), 'init.php supports pgsql driver and DB session handler');
+
+$functionsPhp = file_get_contents(__DIR__ . '/../includes/functions.php');
+check(str_contains($functionsPhp, 'SUPABASE_URL') && str_contains($functionsPhp, 'STRING_AGG'), 'functions.php supports Supabase Storage and PostgreSQL aggregation');
+
+require_once __DIR__ . '/../includes/db_session.php';
+$memPdo->exec('CREATE TABLE sessions (id TEXT PRIMARY KEY, data TEXT NOT NULL, last_activity INTEGER NOT NULL)');
+$sessionHandler = new DbSessionHandler($memPdo);
+check($sessionHandler->write('sess-1', 'user|s:4:"test";') === true, 'DbSessionHandler writes session');
+check($sessionHandler->read('sess-1') === 'user|s:4:"test";', 'DbSessionHandler reads session');
+check($sessionHandler->destroy('sess-1') === true && $sessionHandler->read('sess-1') === '', 'DbSessionHandler destroys session');
 
 fwrite(STDOUT, "PASS: feature checks\n");

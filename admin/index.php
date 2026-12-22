@@ -8,6 +8,7 @@ $adminPageHeader = 'Ringkasan Dashboard';
 // Statistik
 $totalAlat = (int)$pdo->query("SELECT COUNT(*) FROM alat")->fetchColumn();
 $totalStok = (int)$pdo->query("SELECT COALESCE(SUM(stok), 0) FROM alat")->fetchColumn();
+$stokTersediaHariIni = array_sum(hitung_semua_stok_tersedia($pdo, date('Y-m-d'), date('Y-m-d', strtotime('+1 day'))));
 $menungguCount = (int)$pdo->query("SELECT COUNT(*) FROM penyewaan WHERE status = 'menunggu'")->fetchColumn();
 $dipinjamCount = (int)$pdo->query("SELECT COUNT(*) FROM penyewaan WHERE status = 'dipinjam'")->fetchColumn();
 $totalSelesai = (int)$pdo->query("SELECT COUNT(*) FROM penyewaan WHERE status = 'selesai'")->fetchColumn();
@@ -15,12 +16,10 @@ $totalPendapatan = (int)$pdo->query("SELECT COALESCE(SUM(total), 0) FROM penyewa
 $totalPenyewa = (int)$pdo->query("SELECT COUNT(*) FROM users WHERE role = 'penyewa'")->fetchColumn();
 
 // 6 Transaksi Terbaru
+$ringkasanSql = db_ringkasan_alat_sql($pdo);
 $latestRentals = $pdo->query("
     SELECT p.*, u.nama AS nama_penyewa, u.no_wa,
-           (SELECT GROUP_CONCAT(CONCAT(a.nama, ' (', d.jumlah, 'x)') SEPARATOR ', ')
-            FROM penyewaan_detail d
-            JOIN alat a ON d.alat_id = a.id
-            WHERE d.penyewaan_id = p.id) AS ringkasan_alat,
+           {$ringkasanSql} AS ringkasan_alat,
            (SELECT COALESCE(SUM(d.jumlah), 0)
             FROM penyewaan_detail d
             WHERE d.penyewaan_id = p.id) AS total_unit
@@ -41,7 +40,7 @@ require_once __DIR__ . '/../includes/admin-header.php';
     </div>
     <div>
       <div class="stat-box__val"><?= $totalAlat ?></div>
-      <div class="stat-box__lbl"><?= $totalStok ?> Total Unit Alat</div>
+      <div class="stat-box__lbl"><?= $stokTersediaHariIni ?> Tersedia / <?= $totalStok ?> Total Unit</div>
     </div>
   </div>
 

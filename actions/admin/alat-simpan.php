@@ -79,7 +79,7 @@ if ($isEdit) {
     $pdo->beginTransaction();
     try {
         $pdo->query("SELECT id FROM alat ORDER BY id DESC LIMIT 1 FOR UPDATE")->fetch();
-        $kode = kode_alat_berikutnya($pdo->query("SELECT kode FROM alat WHERE kode REGEXP '^P[0-9]+$'")->fetchAll(PDO::FETCH_COLUMN));
+        $kode = kode_alat_berikutnya($pdo->query("SELECT kode FROM alat WHERE kode LIKE 'P%'")->fetchAll(PDO::FETCH_COLUMN));
         $stmt = $pdo->prepare("
             INSERT INTO alat
               (kode, nama, kategori_id, harga_per_hari, stok, status, kondisi, kapasitas, berat, deskripsi, gambar, populer)
@@ -93,7 +93,7 @@ if ($isEdit) {
         $pdo->commit();
     } catch (PDOException $e) {
         if ($pdo->inTransaction()) $pdo->rollBack();
-        if ($e->getCode() === '23000') {
+        if ($e->getCode() === '23000' || $e->getCode() === '23505') {
             set_flash('warning', 'Kode alat berubah karena ada penambahan bersamaan. Silakan kirim ulang.');
             redirect('admin/alat-form.php');
         }

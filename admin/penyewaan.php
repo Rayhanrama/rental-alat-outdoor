@@ -8,12 +8,10 @@ $adminPageHeader = 'Manajemen Transaksi Sewa';
 $statusFilter = trim($_GET['status'] ?? '');
 $search = trim($_GET['q'] ?? '');
 
+$ringkasanSql = db_ringkasan_alat_sql($pdo);
 $sql = "
     SELECT p.*, u.nama AS nama_penyewa, u.email AS email_penyewa, u.no_wa,
-           (SELECT GROUP_CONCAT(CONCAT(a.nama, ' (', d.jumlah, 'x)') SEPARATOR ', ')
-            FROM penyewaan_detail d
-            JOIN alat a ON d.alat_id = a.id
-            WHERE d.penyewaan_id = p.id) AS ringkasan_alat,
+           {$ringkasanSql} AS ringkasan_alat,
            (SELECT COALESCE(SUM(d.jumlah), 0)
             FROM penyewaan_detail d
             WHERE d.penyewaan_id = p.id) AS total_unit,

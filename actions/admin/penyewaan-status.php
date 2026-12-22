@@ -88,6 +88,7 @@ try {
 } catch (Throwable $e) {
     if ($pdo->inTransaction()) $pdo->rollBack();
     foreach ($uploadedPaths as $path) {
+        if (strpos($path, 'http') === 0) continue;
         $fullPath = dirname(__DIR__, 2) . '/' . $path;
         if (is_file($fullPath)) @unlink($fullPath);
     }

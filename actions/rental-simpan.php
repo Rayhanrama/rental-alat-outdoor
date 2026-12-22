@@ -115,21 +115,21 @@ try {
     } while ($cek->fetch());
 
     // Insert Header Penyewaan
-    $insertHeader = $pdo->prepare("
-        INSERT INTO penyewaan 
+    $penyewaanId = db_insert_returning_id(
+        $pdo,
+        "INSERT INTO penyewaan 
         (kode, user_id, tanggal_mulai, tanggal_kembali, lama_hari, total, catatan, status) 
-        VALUES (?, ?, ?, ?, ?, ?, ?, 'menunggu')
-    ");
-    $insertHeader->execute([
-        $kode,
-        $u['id'],
-        $mulai,
-        $kembali,
-        $lamaHari,
-        $totalBiaya,
-        $catatan
-    ]);
-    $penyewaanId = (int)$pdo->lastInsertId();
+        VALUES (?, ?, ?, ?, ?, ?, ?, 'menunggu')",
+        [
+            $kode,
+            $u['id'],
+            $mulai,
+            $kembali,
+            $lamaHari,
+            $totalBiaya,
+            $catatan
+        ]
+    );
 
     // Insert Items Detail
     $insertDetail = $pdo->prepare("

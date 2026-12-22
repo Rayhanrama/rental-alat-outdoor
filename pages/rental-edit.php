@@ -11,6 +11,8 @@ if (!$sewa) {
     redirect('pages/riwayat.php');
 }
 
+$stokMap = hitung_semua_stok_tersedia($pdo, $sewa['tanggal_mulai'], $sewa['tanggal_kembali'], (int)$sewa['id']);
+
 // Barang yang sedang disewa pada pengajuan ini (urutan build dipertahankan).
 $stmt = $pdo->prepare("
     SELECT a.id, a.nama, a.gambar, a.harga_per_hari, a.stok, d.jumlah
@@ -22,20 +24,14 @@ $stmt = $pdo->prepare("
 $stmt->execute([$id]);
 $cartItems = [];
 foreach ($stmt->fetchAll() as $row) {
-    $row['stok_tersedia'] = hitung_stok_tersedia(
-        $pdo,
-        (int)$row['id'],
-        $sewa['tanggal_mulai'],
-        $sewa['tanggal_kembali'],
-        (int)$sewa['id']
-    );
+    $tersedia = $stokMap[(int)$row['id']] ?? 0;
     $cartItems[] = [
         'alat_id'       => (int)$row['id'],
         'nama'          => $row['nama'],
         'harga'         => (int)$row['harga_per_hari'],
         // Batas atas input = stok tersedia, tapi tidak boleh lebih kecil dari
         // jumlah yang sudah disewa (agar user tetap bisa menyimpan/menurunkan).
-        'stok'          => max(1, (int)$row['stok_tersedia'], (int)$row['jumlah']),
+        'stok'          => max(1, $tersedia, (int)$row['jumlah']),
         'jumlah'        => (int)$row['jumlah'],
         'gambar'        => !empty($row['gambar'])
             ? (strpos($row['gambar'], 'http') === 0 ? $row['gambar'] : asset($row['gambar']))
@@ -58,13 +54,7 @@ $cartIds = array_column($cartItems, 'alat_id');
 $pilihanAlat = [];
 foreach ($katalog as $a) {
     if (in_array((int)$a['id'], $cartIds, true)) continue;
-    $tersedia = hitung_stok_tersedia(
-        $pdo,
-        (int)$a['id'],
-        $sewa['tanggal_mulai'],
-        $sewa['tanggal_kembali'],
-        (int)$sewa['id']
-    );
+    $tersedia = $stokMap[(int)$a['id']] ?? 0;
     if ($tersedia <= 0) continue;
     $pilihanAlat[] = [
         'alat_id'       => (int)$a['id'],
@@ -213,30 +203,60 @@ function ubahJumlah(idx, val) {
 
 function hapusItem(idx) {
   if (!confirm('Hapus ' + cart[idx].nama + ' dari pengajuan?')) return;
-  cart.splice(idx, 1);
+  var removed = cart.splice(idx, 1)[0];
+  if (removed && !katalog.some(function (k) { return k.alat_id === removed.alat_id; })) {
+    katalog.push({
+      alat_id: removed.alat_id,
+      nama: removed.nama,
+      harga: removed.harga,
+      stok: removed.stok,
+      gambar: removed.gambar
+    });
+  }
   renderCart();
   sinkronPilihan();
 }
 
 function sinkronPilihan() {
-  // Alat yang sudah tidak ada di keranjang dikembalikan ke daftar pilihan.
   var sel = document.getElementById('alatSelect');
   if (!sel) return;
-  var current = Array.prototype.map.call(sel.options, function (o) {
-    return { value: o.value, text: o.textContent };
-  });
   var inCart = cart.map(function (c) { return String(c.alat_id); });
 
-  var placeholder = sel.options[0];
   while (sel.options.length > 1) sel.remove(1);
 
   katalog.forEach(function (k) {
     if (inCart.indexOf(String(k.alat_id)) !== -1) return;
+    if (k.stok <= 0) return;
     var opt = document.createElement('option');
     opt.value = k.alat_id;
     opt.textContent = k.nama + ' — ' + formatRp(k.harga) + '/hari (stok ' + k.stok + ')';
     sel.appendChild(opt);
   });
+}
+
+function refreshEditStok() {
+  var mulai = document.getElementById('mulai').value;
+  var kembali = document.getElementById('kembali').value;
+  if (!mulai || !kembali || kembali <= mulai) return;
+  fetch('<?= url("actions/cek-stok.php") ?>?mulai=' + encodeURIComponent(mulai) + '&kembali=' + encodeURIComponent(kembali) + '&exclude_id=<?= (int)$sewa["id"] ?>')
+    .then(function (r) { return r.ok ? r.json() : null; })
+    .then(function (data) {
+      if (!data || !data.ok || !data.stok) return;
+      cart.forEach(function (item) {
+        if (typeof data.stok[item.alat_id] === 'number') {
+          item.stok = Math.max(1, data.stok[item.alat_id]);
+          if (item.jumlah > item.stok) item.jumlah = item.stok;
+        }
+      });
+      katalog.forEach(function (item) {
+        if (typeof data.stok[item.alat_id] === 'number') {
+          item.stok = data.stok[item.alat_id];
+        }
+      });
+      renderCart();
+      sinkronPilihan();
+    })
+    .catch(function () {});
 }
 
 function escapeHtml(str) {
@@ -284,8 +304,8 @@ document.addEventListener('DOMContentLoaded', function () {
     });
   }
 
-  document.getElementById('mulai').addEventListener('change', renderCart);
-  document.getElementById('kembali').addEventListener('change', renderCart);
+  document.getElementById('mulai').addEventListener('change', function () { renderCart(); refreshEditStok(); });
+  document.getElementById('kembali').addEventListener('change', function () { renderCart(); refreshEditStok(); });
 
   document.getElementById('editForm').addEventListener('submit', function (e) {
     if (cart.length === 0) {

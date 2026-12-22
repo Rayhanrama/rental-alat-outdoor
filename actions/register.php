@@ -46,10 +46,11 @@ if ($check->fetch()) {
 }
 
 $hash = password_hash($password, PASSWORD_BCRYPT);
-$insert = $pdo->prepare("INSERT INTO users (nama, email, password_hash, no_wa, alamat, role, aktif) VALUES (?, ?, ?, ?, ?, 'penyewa', 1)");
-$insert->execute([$nama, $email, $hash, $no_wa, $alamat]);
-
-$newUserId = (int)$pdo->lastInsertId();
+$newUserId = db_insert_returning_id(
+    $pdo,
+    "INSERT INTO users (nama, email, password_hash, no_wa, alamat, role, aktif) VALUES (?, ?, ?, ?, ?, 'penyewa', 1)",
+    [$nama, $email, $hash, $no_wa, $alamat]
+);
 $newUser = [
     'id'    => $newUserId,
     'nama'  => $nama,

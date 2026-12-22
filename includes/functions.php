@@ -26,17 +26,22 @@ function format_tanggal(?string $dateStr): string {
 function base_url(string $path = ''): string {
     static $base = null;
     if ($base === null) {
+        $envBase = getenv('APP_BASE_URL');
         $app = require __DIR__ . '/../config/app.php';
-        if (!empty($app['base_url'])) {
+        if ($envBase !== false && $envBase !== '') {
+            $base = rtrim($envBase, '/');
+        } elseif (!empty($app['base_url'])) {
             $base = rtrim($app['base_url'], '/');
+        } elseif (getenv('VERCEL') !== false) {
+            $base = '';
         } else {
             // Auto detect dari SCRIPT_NAME
             $scriptDir = dirname($_SERVER['SCRIPT_NAME'] ?? '');
             // Normalisasi backslash di Windows
             $scriptDir = str_replace('\\', '/', $scriptDir);
 
-            // Jika script ada di /admin atau /pages atau /actions
-            $scriptDir = preg_replace('#/(admin|pages|actions)(/.*)?$#', '', $scriptDir);
+            // Jika script ada di /admin, /pages, /actions, atau /api
+            $scriptDir = preg_replace('#/(admin|pages|actions|api)(/.*)?$#', '', $scriptDir);
             $base = rtrim($scriptDir, '/');
         }
     }
@@ -155,7 +160,91 @@ function hitung_stok_tersedia(PDO $pdo, int $alatId, string $mulai, string $kemb
 }
 
 /**
- * Handle upload foto alat / kategori
+ * Hitung sisa stok tersedia untuk semua alat dalam rentang tanggal tertentu
+ * @return array<int, int>
+ */
+function hitung_semua_stok_tersedia(PDO $pdo, string $mulai, string $kembali, ?int $excludePenyewaanId = null): array {
+    $alatRows = $pdo->query("SELECT id, stok, status FROM alat")->fetchAll();
+    $stokMap = [];
+    foreach ($alatRows as $row) {
+        $stokMap[(int)$row['id']] = ($row['status'] === 'maintenance') ? 0 : max(0, (int)$row['stok']);
+    }
+
+    if (empty($stokMap)) {
+        return [];
+    }
+
+    $sql = "SELECT d.alat_id, COALESCE(SUM(d.jumlah), 0) AS tersewa
+            FROM penyewaan_detail d
+            JOIN penyewaan p ON p.id = d.penyewaan_id
+            WHERE p.status IN ('menunggu', 'disetujui', 'dipinjam')
+              AND p.tanggal_mulai < :kembali
+              AND p.tanggal_kembali > :mulai";
+    $params = [
+        'mulai'   => $mulai,
+        'kembali' => $kembali,
+    ];
+    if ($excludePenyewaanId) {
+        $sql .= " AND p.id != :exclude_id";
+        $params['exclude_id'] = $excludePenyewaanId;
+    }
+    $sql .= " GROUP BY d.alat_id";
+
+    $q = $pdo->prepare($sql);
+    $q->execute($params);
+    foreach ($q->fetchAll() as $booked) {
+        $aid = (int)$booked['alat_id'];
+        if (isset($stokMap[$aid])) {
+            $stokMap[$aid] = max(0, $stokMap[$aid] - (int)$booked['tersewa']);
+        }
+    }
+
+    return $stokMap;
+}
+
+/**
+ * Hitung sisa stok alat untuk hari ini (rentang hari ini s/d besok)
+ */
+function hitung_stok_hari_ini(PDO $pdo, int $alatId): int {
+    $today = date('Y-m-d');
+    $tomorrow = date('Y-m-d', strtotime('+1 day'));
+    return hitung_stok_tersedia($pdo, $alatId, $today, $tomorrow);
+}
+
+function db_insert_returning_id(PDO $pdo, string $sql, array $params): int {
+    $driver = (string)$pdo->getAttribute(PDO::ATTR_DRIVER_NAME);
+    if ($driver === 'pgsql') {
+        $stmt = $pdo->prepare($sql . ' RETURNING id');
+        $stmt->execute($params);
+        return (int)$stmt->fetchColumn();
+    }
+    $stmt = $pdo->prepare($sql);
+    $stmt->execute($params);
+    return (int)$pdo->lastInsertId();
+}
+
+function db_ringkasan_alat_sql(PDO $pdo): string {
+    $driver = (string)$pdo->getAttribute(PDO::ATTR_DRIVER_NAME);
+    if ($driver === 'pgsql') {
+        return "(SELECT STRING_AGG(a.nama || ' (' || d.jumlah || 'x)', ', ')
+            FROM penyewaan_detail d
+            JOIN alat a ON d.alat_id = a.id
+            WHERE d.penyewaan_id = p.id)";
+    }
+    if ($driver === 'sqlite') {
+        return "(SELECT GROUP_CONCAT(a.nama || ' (' || d.jumlah || 'x)', ', ')
+            FROM penyewaan_detail d
+            JOIN alat a ON d.alat_id = a.id
+            WHERE d.penyewaan_id = p.id)";
+    }
+    return "(SELECT GROUP_CONCAT(CONCAT(a.nama, ' (', d.jumlah, 'x)') SEPARATOR ', ')
+            FROM penyewaan_detail d
+            JOIN alat a ON d.alat_id = a.id
+            WHERE d.penyewaan_id = p.id)";
+}
+
+/**
+ * Handle upload foto alat / kategori (Supabase Storage jika env tersedia, atau disk lokal)
  */
 function upload_image(array $file, string $targetSubdir): array {
     if ($file['error'] !== UPLOAD_ERR_OK) {
@@ -180,9 +269,56 @@ function upload_image(array $file, string $targetSubdir): array {
 
     $ext = $allowed[$mime];
     $filename = bin2hex(random_bytes(16)) . '.' . $ext;
-    $targetDir = __DIR__ . '/../assets/uploads/' . trim($targetSubdir, '/');
-    if (!is_dir($targetDir)) {
-        mkdir($targetDir, 0755, true);
+    $cleanSubdir = trim($targetSubdir, '/');
+
+    $supabaseUrl = rtrim((string)(getenv('SUPABASE_URL') ?: ''), '/');
+    $supabaseKey = (string)(getenv('SUPABASE_SERVICE_ROLE_KEY') ?: getenv('SUPABASE_KEY') ?: '');
+    $bucket = trim((string)(getenv('SUPABASE_STORAGE_BUCKET') ?: 'rimbarent'), '/');
+
+    if ($supabaseUrl !== '' && $supabaseKey !== '') {
+        $objectPath = $cleanSubdir . '/' . $filename;
+        $endpoint = $supabaseUrl . '/storage/v1/object/' . rawurlencode($bucket) . '/' . $objectPath;
+        $binary = @file_get_contents($file['tmp_name']);
+        if ($binary === false) {
+            return ['success' => false, 'error' => 'Gagal membaca file upload'];
+        }
+
+        $ch = curl_init($endpoint);
+        curl_setopt_array($ch, [
+            CURLOPT_POST           => true,
+            CURLOPT_POSTFIELDS     => $binary,
+            CURLOPT_RETURNTRANSFER => true,
+            CURLOPT_TIMEOUT        => 20,
+            CURLOPT_HTTPHEADER     => [
+                'Authorization: Bearer ' . $supabaseKey,
+                'apikey: ' . $supabaseKey,
+                'Content-Type: ' . $mime,
+                'x-upsert: true',
+            ],
+        ]);
+        $resp = curl_exec($ch);
+        $httpCode = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
+        $curlErr = curl_error($ch);
+        curl_close($ch);
+
+        if ($httpCode < 200 || $httpCode >= 300) {
+            return ['success' => false, 'error' => 'Upload ke Supabase Storage gagal (' . ($curlErr ?: "HTTP {$httpCode}: {$resp}") . ')'];
+        }
+
+        return [
+            'success'  => true,
+            'path'     => $supabaseUrl . '/storage/v1/object/public/' . rawurlencode($bucket) . '/' . $objectPath,
+            'filename' => $filename,
+        ];
+    }
+
+    if (getenv('VERCEL') !== false) {
+        return ['success' => false, 'error' => 'Upload file di Vercel membutuhkan SUPABASE_URL dan SUPABASE_SERVICE_ROLE_KEY (atau gunakan URL gambar eksternal).'];
+    }
+
+    $targetDir = __DIR__ . '/../assets/uploads/' . $cleanSubdir;
+    if (!is_dir($targetDir) && !@mkdir($targetDir, 0755, true)) {
+        return ['success' => false, 'error' => 'Gagal membuat folder upload'];
     }
     $targetPath = $targetDir . '/' . $filename;
 
@@ -192,7 +328,7 @@ function upload_image(array $file, string $targetSubdir): array {
 
     return [
         'success'  => true,
-        'path'     => 'assets/uploads/' . trim($targetSubdir, '/') . '/' . $filename,
+        'path'     => 'assets/uploads/' . $cleanSubdir . '/' . $filename,
         'filename' => $filename,
     ];
 }

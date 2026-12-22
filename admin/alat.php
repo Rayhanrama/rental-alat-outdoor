@@ -31,6 +31,10 @@ $stmt = $pdo->prepare($sql);
 $stmt->execute($params);
 $alatList = $stmt->fetchAll();
 
+$today = date('Y-m-d');
+$tomorrow = date('Y-m-d', strtotime('+1 day'));
+$stokMap = hitung_semua_stok_tersedia($pdo, $today, $tomorrow);
+
 require_once __DIR__ . '/../includes/admin-header.php';
 ?>
 
@@ -73,7 +77,7 @@ require_once __DIR__ . '/../includes/admin-header.php';
             <th>Nama Alat</th>
             <th>Kategori</th>
             <th>Harga/Hari</th>
-            <th>Stok</th>
+            <th>Stok (Tersedia / Total)</th>
             <th>Status</th>
             <th>Populer</th>
             <th>Aksi</th>
@@ -95,7 +99,19 @@ require_once __DIR__ . '/../includes/admin-header.php';
               </td>
               <td><?= e($a['nama_kategori']) ?></td>
               <td><?= rupiah($a['harga_per_hari']) ?></td>
-              <td><strong><?= (int)$a['stok'] ?> unit</strong></td>
+              <td>
+                <?php
+                  $totalUnit = (int)$a['stok'];
+                  $sisaUnit = $stokMap[(int)$a['id']] ?? 0;
+                  $tersewaUnit = max(0, $totalUnit - $sisaUnit);
+                ?>
+                <strong><?= $sisaUnit ?> / <?= $totalUnit ?> unit</strong>
+                <?php if ($a['status'] === 'maintenance'): ?>
+                  <div><small class="text-muted">Maintenance</small></div>
+                <?php elseif ($tersewaUnit > 0): ?>
+                  <div><small class="text-muted"><?= $tersewaUnit ?> tersewa hari ini</small></div>
+                <?php endif; ?>
+              </td>
               <td>
                 <?php if ($a['status'] === 'maintenance'): ?>
                   <span class="badge badge--maint"><span class="badge__dot"></span>Maintenance</span>
