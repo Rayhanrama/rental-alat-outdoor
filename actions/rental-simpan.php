@@ -88,7 +88,7 @@ try {
             redirect('pages/rental.php');
         }
 
-        $sisaStok = hitung_stok_tersedia($pdo, $alatId, $mulai, $kembali);
+        $sisaStok = hitung_sisa_stok((int)$alat['stok'], hitung_stok_terpakai($pdo, (int)$alatId));
         if ($qty > $sisaStok) {
             $pdo->rollBack();
             set_flash('danger', "Stok alat '{$alat['nama']}' tidak mencukupi. Sisa stok tersedia: {$sisaStok} unit (diminta: {$qty} unit).");

@@ -11,7 +11,7 @@ if (!$sewa) {
     redirect('pages/riwayat.php');
 }
 
-$stokMap = hitung_semua_stok_tersedia($pdo, $sewa['tanggal_mulai'], $sewa['tanggal_kembali'], (int)$sewa['id']);
+$stokTerpakai = stok_terpakai_semua($pdo, (int)$sewa['id']);
 
 // Barang yang sedang disewa pada pengajuan ini (urutan build dipertahankan).
 $stmt = $pdo->prepare("
@@ -24,7 +24,7 @@ $stmt = $pdo->prepare("
 $stmt->execute([$id]);
 $cartItems = [];
 foreach ($stmt->fetchAll() as $row) {
-    $tersedia = $stokMap[(int)$row['id']] ?? 0;
+    $tersedia = hitung_sisa_stok((int)$row['stok'], $stokTerpakai[(int)$row['id']] ?? 0);
     $cartItems[] = [
         'alat_id'       => (int)$row['id'],
         'nama'          => $row['nama'],
@@ -54,7 +54,7 @@ $cartIds = array_column($cartItems, 'alat_id');
 $pilihanAlat = [];
 foreach ($katalog as $a) {
     if (in_array((int)$a['id'], $cartIds, true)) continue;
-    $tersedia = $stokMap[(int)$a['id']] ?? 0;
+    $tersedia = hitung_sisa_stok((int)$a['stok'], $stokTerpakai[(int)$a['id']] ?? 0);
     if ($tersedia <= 0) continue;
     $pilihanAlat[] = [
         'alat_id'       => (int)$a['id'],

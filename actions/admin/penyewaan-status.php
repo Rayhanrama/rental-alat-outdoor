@@ -52,6 +52,37 @@ try {
         throw new RuntimeException('Transisi status tidak valid. Muat ulang data penyewaan.');
     }
 
+    // Sebelum menyetujui, pastikan alat tidak maintenance dan stok masih mencukupi.
+    if ($status === 'disetujui') {
+        $itemStmt = $pdo->prepare('SELECT d.alat_id, d.jumlah, a.nama, a.stok AS stok_alat, a.status AS status_alat
+                                   FROM penyewaan_detail d
+                                   JOIN alat a ON a.id = d.alat_id
+                                   WHERE d.penyewaan_id = ?');
+        $itemStmt->execute([$id]);
+        $itemsSewa = $itemStmt->fetchAll();
+        if (!$itemsSewa) {
+            throw new RuntimeException('Data item penyewaan tidak ditemukan.');
+        }
+        $totalPerAlat = [];
+        $namaPerAlat = [];
+        $stokPerAlat = [];
+        foreach ($itemsSewa as $row) {
+            $alatId = (int)$row['alat_id'];
+            if ($row['status_alat'] === 'maintenance') {
+                throw new RuntimeException("Alat '{$row['nama']}' sedang maintenance dan tidak dapat disetujui.");
+            }
+            $totalPerAlat[$alatId] = ($totalPerAlat[$alatId] ?? 0) + (int)$row['jumlah'];
+            $namaPerAlat[$alatId] = $row['nama'];
+            $stokPerAlat[$alatId] = (int)$row['stok_alat'];
+        }
+        foreach ($totalPerAlat as $alatId => $qty) {
+            $sisa = hitung_sisa_stok($stokPerAlat[$alatId], hitung_stok_terpakai($pdo, (int)$alatId, $id));
+            if ($qty > $sisa) {
+                throw new RuntimeException("Stok '{$namaPerAlat[$alatId]}' tidak mencukupi untuk disetujui. Sisa tersedia {$sisa} unit, dibutuhkan {$qty} unit.");
+            }
+        }
+    }
+
     $photoColumns = [];
     foreach ($requiredPhotos[$status] ?? [] as $field) {
         if (empty($_FILES[$field]) || $_FILES[$field]['error'] !== UPLOAD_ERR_OK) {

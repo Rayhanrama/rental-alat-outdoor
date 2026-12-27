@@ -35,7 +35,14 @@ if ($excludeId > 0 && is_logged_in()) {
     }
 }
 
-$stokMap = hitung_semua_stok_tersedia($pdo, $mulai, $kembali, $validExclude);
+$terpakaiMap = stok_terpakai_semua($pdo, $validExclude);
+$stokMap = [];
+foreach ($pdo->query("SELECT id, stok, status FROM alat")->fetchAll() as $row) {
+    $aid = (int)$row['id'];
+    $stokMap[$aid] = ($row['status'] === 'maintenance')
+        ? 0
+        : hitung_sisa_stok((int)$row['stok'], $terpakaiMap[$aid] ?? 0);
+}
 
 echo json_encode([
     'ok'      => true,

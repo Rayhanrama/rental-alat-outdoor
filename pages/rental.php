@@ -16,7 +16,16 @@ $alatList = $pdo->query("
 
 $defaultMulai = date('Y-m-d');
 $defaultKembali = date('Y-m-d', strtotime('+2 days'));
-$stokMap = hitung_semua_stok_tersedia($pdo, $defaultMulai, $defaultKembali);
+$stokTerpakai = stok_terpakai_semua($pdo);
+$stokAlat = [];
+foreach ($alatList as &$a) {
+    $a['stok_tersedia'] = hitung_sisa_stok((int)$a['stok'], $stokTerpakai[(int)$a['id']] ?? 0);
+    $stokAlat[(int)$a['id']] = [
+        'total'    => (int)$a['stok'],
+        'tersedia' => (int)$a['stok_tersedia'],
+    ];
+}
+unset($a);
 
 // Ambil isi Daftar Sewa dari session
 $initialCart = [];
@@ -24,13 +33,13 @@ if (!empty($_SESSION['daftar_sewa']) && is_array($_SESSION['daftar_sewa'])) {
     foreach ($_SESSION['daftar_sewa'] as $aid => $qty) {
         foreach ($alatList as $a) {
             if ((int)$a['id'] === (int)$aid) {
-                $sisa = $stokMap[(int)$a['id']] ?? 0;
                 $initialCart[] = [
-                    'alat_id' => (int)$a['id'],
-                    'nama'    => $a['nama'],
-                    'harga'   => (int)$a['harga_per_hari'],
-                    'stok'    => $sisa,
-                    'jumlah'  => max(1, (int)$qty),
+                    'alat_id'  => (int)$a['id'],
+                    'nama'     => $a['nama'],
+                    'harga'    => (int)$a['harga_per_hari'],
+                    'stok'     => (int)$a['stok'],
+                    'tersedia' => (int)$a['stok_tersedia'],
+                    'jumlah'   => max(1, (int)$qty),
                 ];
                 break;
             }
@@ -50,13 +59,13 @@ if ($selectedAlatId > 0) {
     if (!$exists) {
         foreach ($alatList as $a) {
             if ((int)$a['id'] === $selectedAlatId) {
-                $sisa = $stokMap[(int)$a['id']] ?? 0;
                 $initialCart[] = [
-                    'alat_id' => (int)$a['id'],
-                    'nama'    => $a['nama'],
-                    'harga'   => (int)$a['harga_per_hari'],
-                    'stok'    => $sisa,
-                    'jumlah'  => 1,
+                    'alat_id'  => (int)$a['id'],
+                    'nama'     => $a['nama'],
+                    'harga'    => (int)$a['harga_per_hari'],
+                    'stok'     => (int)$a['stok'],
+                    'tersedia' => (int)$a['stok_tersedia'],
+                    'jumlah'   => 1,
                 ];
                 break;
             }
@@ -142,9 +151,9 @@ require_once __DIR__ . '/../includes/header.php';
                   <select class="select" id="alatSelect">
                     <option value="">— Pilih alat outdoor —</option>
                     <?php foreach ($alatList as $a): ?>
-                      <?php $sisaStok = $stokMap[(int)$a['id']] ?? 0; ?>
-                      <option value="<?= $a['id'] ?>" data-nama="<?= e($a['nama']) ?>" data-price="<?= $a['harga_per_hari'] ?>" data-stok="<?= $sisaStok ?>" <?= $sisaStok <= 0 ? 'disabled' : '' ?>>
-                        <?= e($a['nama']) ?> — <?= rupiah($a['harga_per_hari']) ?>/hari (<?= $sisaStok > 0 ? 'Stok tersedia: ' . $sisaStok : 'Stok habis di tanggal ini' ?>)
+                      <?php $sisaStok = (int)$a['stok_tersedia']; ?>
+                      <option value="<?= $a['id'] ?>" data-nama="<?= e($a['nama']) ?>" data-price="<?= $a['harga_per_hari'] ?>" data-stok="<?= (int)$a['stok'] ?>" data-tersedia="<?= $sisaStok ?>" <?= $sisaStok <= 0 ? 'disabled' : '' ?>>
+                        <?= e($a['nama']) ?> — <?= rupiah($a['harga_per_hari']) ?>/hari (Stok: <?= (int)$a['stok'] ?> · Tersedia: <?= $sisaStok ?>)
                       </option>
                     <?php endforeach; ?>
                   </select>
@@ -238,6 +247,8 @@ require_once __DIR__ . '/../includes/header.php';
 <script>
 // Data awal jika pre-selected dari katalog/detail
 var cart = <?= json_encode($initialCart) ?>;
+// Stok acuan tiap alat: total & sisa tersedia saat halaman dimuat
+var stokAlat = <?= json_encode($stokAlat) ?>;
 
 var rupiahFmt = new Intl.NumberFormat("id-ID", {
   style: "currency",
@@ -285,14 +296,15 @@ function renderCart() {
     totalPerDay += subPerDay;
     totalQty += item.jumlah;
 
-    var maxAllowed = Math.max(1, item.stok);
+    var maxAllowed = Math.max(1, item.tersedia);
+    var sisaStok = Math.max(0, item.tersedia - item.jumlah);
     var stockInfo = '';
-    if (item.stok <= 0) {
-      stockInfo = '<div style="font-size:0.75rem;color:oklch(45% 0.16 27);margin-top:2px;">Stok habis di tanggal ini</div>';
-    } else if (item.jumlah > item.stok) {
-      stockInfo = '<div style="font-size:0.75rem;color:oklch(45% 0.16 27);margin-top:2px;">Melebihi stok tersedia (' + item.stok + ' unit)</div>';
+    if (item.tersedia <= 0) {
+      stockInfo = '<div style="font-size:0.75rem;color:oklch(45% 0.16 27);margin-top:2px;">Sedang disewa (Tersedia: 0)</div>';
+    } else if (item.jumlah > item.tersedia) {
+      stockInfo = '<div style="font-size:0.75rem;color:oklch(45% 0.16 27);margin-top:2px;">Melebihi stok tersedia (' + item.tersedia + ' unit)</div>';
     } else {
-      stockInfo = '<div class="text-muted" style="font-size:0.75rem;margin-top:2px;">Tersedia: ' + item.stok + ' unit</div>';
+      stockInfo = '<div class="text-muted" style="font-size:0.75rem;margin-top:2px;">Sisa stok: ' + sisaStok + ' dari ' + item.stok + ' unit</div>';
     }
 
     var tr = document.createElement('tr');
@@ -314,6 +326,8 @@ function renderCart() {
       '<input type="hidden" name="items[' + idx + '][jumlah]" value="' + item.jumlah + '">';
   });
 
+  renderSelectStock();
+
   // Update ringkasan estimasi
   document.getElementById('estJenis').textContent = cart.length + ' jenis';
   document.getElementById('estTotalQty').textContent = totalQty + ' unit';
@@ -322,13 +336,42 @@ function renderCart() {
   document.getElementById('estGrandTotal').textContent = formatRp(totalPerDay * days);
 }
 
+function qtyDiKeranjang(alatId) {
+  var total = 0;
+  for (var i = 0; i < cart.length; i++) {
+    if (cart[i].alat_id === alatId) total += cart[i].jumlah;
+  }
+  return total;
+}
+
+function formatRpPlain(n) {
+  var val = Number.isFinite(n) ? Math.round(n) : 0;
+  return 'Rp' + val.toString().replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+}
+
+function renderSelectStock() {
+  var sel = document.getElementById('alatSelect');
+  if (!sel) return;
+  for (var i = 0; i < sel.options.length; i++) {
+    var opt = sel.options[i];
+    var aid = parseInt(opt.value, 10);
+    if (!aid) continue;
+    var data = stokAlat[aid];
+    if (!data) continue;
+    var sisa = Math.max(0, data.tersedia - qtyDiKeranjang(aid));
+    opt.textContent = opt.getAttribute('data-nama') + ' — ' + formatRpPlain(parseInt(opt.getAttribute('data-price'), 10) || 0) +
+      '/hari (Stok: ' + data.total + ' · Tersedia: ' + sisa + ')';
+    opt.disabled = sisa <= 0;
+  }
+}
+
 function updateCartQty(idx, val) {
   var q = parseInt(val, 10);
   if (isNaN(q) || q < 1) q = 1;
-  var maxStok = cart[idx].stok;
+  var maxStok = cart[idx].tersedia;
   if (maxStok > 0 && q > maxStok) {
     q = maxStok;
-    alert("Stok tersedia untuk '" + cart[idx].nama + "' pada tanggal ini hanya " + maxStok + ' unit.');
+    alert("Stok tersedia untuk '" + cart[idx].nama + "' hanya " + maxStok + ' unit.');
   }
   cart[idx].jumlah = q;
   renderCart();
@@ -357,15 +400,8 @@ document.addEventListener('DOMContentLoaded', function() {
       return;
     }
     var aid = parseInt(sel.value, 10);
-    var stok = parseInt(opt.getAttribute('data-stok'), 10) || 0;
-    var inCart = 0;
-    for (var i = 0; i < cart.length; i++) {
-      if (cart[i].alat_id === aid) {
-        inCart = cart[i].jumlah;
-        break;
-      }
-    }
-    var sisaBisaTambah = Math.max(1, stok - inCart);
+    var data = stokAlat[aid] || { total: 0, tersedia: 0 };
+    var sisaBisaTambah = Math.max(1, data.tersedia - qtyDiKeranjang(aid));
     qtyInput.max = sisaBisaTambah;
     if (parseInt(qtyInput.value, 10) > sisaBisaTambah) {
       qtyInput.value = sisaBisaTambah;
@@ -381,25 +417,20 @@ document.addEventListener('DOMContentLoaded', function() {
       .then(function(res) { return res.ok ? res.json() : null; })
       .then(function(data) {
         if (!data || !data.ok || !data.stok) return;
-        for (var i = 0; i < sel.options.length; i++) {
-          var opt = sel.options[i];
-          if (!opt.value) continue;
-          var aid = parseInt(opt.value, 10);
-          var sisa = typeof data.stok[aid] === 'number' ? data.stok[aid] : parseInt(opt.getAttribute('data-stok'), 10) || 0;
-          var nama = opt.getAttribute('data-nama');
-          var price = parseInt(opt.getAttribute('data-price'), 10) || 0;
-          opt.setAttribute('data-stok', sisa);
-          opt.disabled = sisa <= 0;
-          opt.textContent = nama + ' — ' + formatRp(price) + '/hari (' + (sisa > 0 ? 'Stok tersedia: ' + sisa : 'Stok habis di tanggal ini') + ')';
-          if (sel.value === opt.value && sisa <= 0) {
-            sel.value = '';
+        for (var aidStr in data.stok) {
+          var aid = parseInt(aidStr, 10);
+          if (stokAlat[aid]) {
+            stokAlat[aid].tersedia = data.stok[aidStr];
           }
         }
         for (var j = 0; j < cart.length; j++) {
           var cid = cart[j].alat_id;
           if (typeof data.stok[cid] === 'number') {
-            cart[j].stok = data.stok[cid];
+            cart[j].tersedia = data.stok[cid];
           }
+        }
+        if (sel.value && stokAlat[parseInt(sel.value, 10)] && stokAlat[parseInt(sel.value, 10)].tersedia <= 0) {
+          sel.value = '';
         }
         syncQtyInputLimit();
         renderCart();
@@ -418,15 +449,20 @@ document.addEventListener('DOMContentLoaded', function() {
     var aid = parseInt(sel.value, 10);
     var nama = opt.getAttribute('data-nama');
     var harga = parseInt(opt.getAttribute('data-price'), 10) || 0;
-    var stok = parseInt(opt.getAttribute('data-stok'), 10) || 0;
+    var data = stokAlat[aid] || { total: 0, tersedia: 0 };
+    var sisaTersedia = Math.max(0, data.tersedia - qtyDiKeranjang(aid));
     var qty = Math.max(1, parseInt(qtyInput.value, 10) || 1);
 
-    if (stok <= 0) {
-      alert("Stok '" + nama + "' sedang habis pada tanggal yang dipilih.");
+    if (sisaTersedia <= 0) {
+      alert("'" + nama + "' sedang disewa / semua unit sudah ada di daftar sewa (Tersedia: 0).");
       return;
     }
+    if (qty > sisaTersedia) {
+      alert("Stok tersedia untuk '" + nama + "' hanya " + sisaTersedia + ' unit.');
+      qty = sisaTersedia;
+    }
 
-    // Cek apakah alat sudah ada di keranjang, jika ada tambahkan jumlahnya (maks stok tersedia)
+    // Cek apakah alat sudah ada di keranjang, jika ada tambahkan jumlahnya
     var foundIdx = -1;
     for (var i = 0; i < cart.length; i++) {
       if (cart[i].alat_id === aid) {
@@ -434,21 +470,17 @@ document.addEventListener('DOMContentLoaded', function() {
         break;
       }
     }
-    var existingQty = foundIdx >= 0 ? cart[foundIdx].jumlah : 0;
-    if (existingQty + qty > stok) {
-      alert("Stok tersedia untuk '" + nama + "' pada tanggal tersebut hanya " + stok + ' unit' + (existingQty > 0 ? ' (sudah ada ' + existingQty + ' unit di daftar).' : '.'));
-      return;
-    }
 
     if (foundIdx >= 0) {
       cart[foundIdx].jumlah += qty;
-      cart[foundIdx].stok = stok;
+      cart[foundIdx].tersedia = data.tersedia;
     } else {
       cart.push({
         alat_id: aid,
         nama: nama,
         harga: harga,
-        stok: stok,
+        stok: data.total,
+        tersedia: data.tersedia,
         jumlah: qty
       });
     }
@@ -484,9 +516,9 @@ document.addEventListener('DOMContentLoaded', function() {
       return;
     }
     for (var i = 0; i < cart.length; i++) {
-      if (cart[i].stok <= 0 || cart[i].jumlah > cart[i].stok) {
+      if (cart[i].tersedia <= 0 || cart[i].jumlah > cart[i].tersedia) {
         e.preventDefault();
-        alert("Jumlah sewa '" + cart[i].nama + "' melebihi stok tersedia (" + cart[i].stok + ' unit) pada tanggal yang dipilih. Silakan sesuaikan jumlah atau tanggal.');
+        alert("Jumlah sewa '" + cart[i].nama + "' melebihi stok tersedia (" + cart[i].tersedia + ' unit). Silakan sesuaikan jumlah.');
         return;
       }
     }

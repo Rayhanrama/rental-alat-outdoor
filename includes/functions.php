@@ -124,6 +124,72 @@ function total_unit_daftar_sewa(): int {
 }
 
 /**
+ * Status penyewaan yang menahan stok (menunggu konfirmasi, disetujui, dan sedang dipinjam).
+ */
+function status_sewa_menahan_stok(): array {
+    return ['menunggu', 'disetujui', 'dipinjam'];
+}
+
+/**
+ * Sisa stok setelah dikurangi unit yang tertahan oleh transaksi aktif.
+ */
+function hitung_sisa_stok(int $totalStok, int $terpakai): int {
+    return max(0, $totalStok - $terpakai);
+}
+
+/**
+ * Total unit tertahan per alat untuk seluruh pesanan aktif (menunggu, disetujui, dipinjam).
+ * @return array<int,int> [alat_id => jumlah unit tertahan]
+ */
+function stok_terpakai_semua(PDO $pdo, ?int $excludePenyewaanId = null): array {
+    $status = status_sewa_menahan_stok();
+    $in = implode(',', array_fill(0, count($status), '?'));
+    $sql = "
+        SELECT d.alat_id, COALESCE(SUM(d.jumlah), 0) AS terpakai
+        FROM penyewaan_detail d
+        JOIN penyewaan p ON p.id = d.penyewaan_id
+        WHERE p.status IN ($in)
+    ";
+    $params = $status;
+    if ($excludePenyewaanId) {
+        $sql .= " AND p.id != ?";
+        $params[] = $excludePenyewaanId;
+    }
+    $sql .= " GROUP BY d.alat_id";
+
+    $stmt = $pdo->prepare($sql);
+    $stmt->execute($params);
+    $map = [];
+    foreach ($stmt->fetchAll() as $row) {
+        $map[(int)$row['alat_id']] = (int)$row['terpakai'];
+    }
+    return $map;
+}
+
+/**
+ * Total unit tertahan untuk satu alat dari pesanan aktif (menunggu, disetujui, dipinjam).
+ */
+function hitung_stok_terpakai(PDO $pdo, int $alatId, ?int $excludePenyewaanId = null): int {
+    $status = status_sewa_menahan_stok();
+    $in = implode(',', array_fill(0, count($status), '?'));
+    $sql = "
+        SELECT COALESCE(SUM(d.jumlah), 0)
+        FROM penyewaan_detail d
+        JOIN penyewaan p ON p.id = d.penyewaan_id
+        WHERE d.alat_id = ?
+          AND p.status IN ($in)
+    ";
+    $params = array_merge([$alatId], $status);
+    if ($excludePenyewaanId) {
+        $sql .= " AND p.id != ?";
+        $params[] = $excludePenyewaanId;
+    }
+    $stmt = $pdo->prepare($sql);
+    $stmt->execute($params);
+    return (int)$stmt->fetchColumn();
+}
+
+/**
  * Hitung sisa stok alat yang belum ter-booking untuk rentang tanggal tertentu
  */
 function hitung_stok_tersedia(PDO $pdo, int $alatId, string $mulai, string $kembali, ?int $excludePenyewaanId = null): int {

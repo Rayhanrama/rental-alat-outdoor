@@ -59,7 +59,7 @@ try {
         if (!$alat || $alat['status'] !== 'tersedia') {
             throw new RuntimeException('Alat yang dipilih tidak tersedia.');
         }
-        $tersedia = hitung_stok_tersedia($pdo, (int)$alatId, $mulai, $kembali, $sewaId);
+        $tersedia = hitung_sisa_stok((int)$alat['stok'], hitung_stok_terpakai($pdo, (int)$alatId, $sewaId));
         if ($qty > $tersedia) {
             throw new RuntimeException("Stok '{$alat['nama']}' tersisa {$tersedia} unit.");
         }

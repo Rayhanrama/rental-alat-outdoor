@@ -29,7 +29,7 @@ if (!$r) {
 
 // Ambil item detail
 $detailStmt = $pdo->prepare("
-    SELECT d.*, a.nama AS nama_alat, a.kode AS kode_alat, a.gambar AS gambar_alat, a.kondisi, k.nama AS nama_kategori 
+    SELECT d.*, a.nama AS nama_alat, a.kode AS kode_alat, a.gambar AS gambar_alat, a.kondisi, a.stok AS stok_alat, a.status AS status_alat, k.nama AS nama_kategori 
     FROM penyewaan_detail d
     JOIN alat a ON d.alat_id = a.id
     JOIN kategori k ON a.kategori_id = k.id
@@ -38,6 +38,19 @@ $detailStmt = $pdo->prepare("
 ");
 $detailStmt->execute([$id]);
 $items = $detailStmt->fetchAll();
+
+foreach ($items as &$it) {
+    if ($it['status_alat'] === 'maintenance') {
+        $it['sisa_stok'] = 0;
+        $it['sisa_di_luar_pesanan'] = 0;
+    } else {
+        $terpakai = hitung_stok_terpakai($pdo, (int)$it['alat_id']);
+        $it['sisa_stok'] = hitung_sisa_stok((int)$it['stok_alat'], $terpakai);
+        $terpakaiLain = hitung_stok_terpakai($pdo, (int)$it['alat_id'], (int)$r['id']);
+        $it['sisa_di_luar_pesanan'] = hitung_sisa_stok((int)$it['stok_alat'], $terpakaiLain);
+    }
+}
+unset($it);
 
 $st = status_sewa_badge($r['status']);
 ?>
@@ -111,7 +124,15 @@ $st = status_sewa_badge($r['status']);
                 </td>
                 <td><?= e($it['nama_kategori']) ?></td>
                 <td><?= rupiah($it['harga_satuan']) ?></td>
-                <td><strong><?= $it['jumlah'] ?> unit</strong></td>
+                <td>
+                  <strong><?= $it['jumlah'] ?> unit</strong>
+                  <div class="text-muted" style="font-size:var(--fs-xs);">
+                    Stok tersedia: <?= (int)$it['sisa_stok'] ?> / <?= (int)$it['stok_alat'] ?> unit
+                    <?php if ($r['status'] === 'menunggu' && (int)$it['jumlah'] > (int)$it['sisa_di_luar_pesanan']): ?>
+                      <br><span style="color:oklch(45% 0.16 27);">Melebihi sisa tersedia (<?= (int)$it['sisa_di_luar_pesanan'] ?> unit)</span>
+                    <?php endif; ?>
+                  </div>
+                </td>
                 <td style="text-align:right;"><b><?= rupiah($it['subtotal']) ?></b></td>
               </tr>
             <?php endforeach; ?>

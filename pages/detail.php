@@ -22,9 +22,9 @@ if (!$alat) {
     redirect('pages/katalog.php');
 }
 
-$today = date('Y-m-d');
-$tomorrow = date('Y-m-d', strtotime('+1 day'));
-$sisaStok = hitung_stok_tersedia($pdo, $alat['id'], $today, $tomorrow);
+$sisaStok = ($alat['status'] === 'maintenance')
+    ? 0
+    : hitung_sisa_stok((int)$alat['stok'], hitung_stok_terpakai($pdo, (int)$alat['id']));
 $imgSrc = strpos($alat['gambar'], 'http') === 0 ? $alat['gambar'] : asset($alat['gambar']);
 
 $pageTitle = $alat['nama'] . ' — Detail Alat — RimbaRent';
@@ -72,7 +72,7 @@ require_once __DIR__ . '/../includes/header.php';
           <?php elseif ($sisaStok > 0): ?>
             <span class="badge badge--ok"><span class="badge__dot"></span>Tersedia (Sisa <?= $sisaStok ?> unit)</span>
           <?php else: ?>
-            <span class="badge badge--busy"><span class="badge__dot"></span>Sedang Disewa (Stok Habis Hari Ini)</span>
+            <span class="badge badge--busy"><span class="badge__dot"></span>Sedang Disewa</span>
           <?php endif; ?>
 
           <h1 class="detail-title" id="tool-title" style="margin-top:var(--sp-3);"><?= e($alat['nama']) ?></h1>
@@ -95,7 +95,7 @@ require_once __DIR__ . '/../includes/header.php';
               <tr><th scope="row">Kapasitas</th><td><?= e($alat['kapasitas'] ?: '—') ?></td></tr>
               <tr><th scope="row">Berat Total</th><td><?= e($alat['berat'] ?: '—') ?></td></tr>
               <tr><th scope="row">Total Stok Toko</th><td><?= (int)$alat['stok'] ?> unit</td></tr>
-              <tr><th scope="row">Stok Tersedia Hari Ini</th><td><strong><?= $sisaStok ?> unit</strong></td></tr>
+              <tr><th scope="row">Stok Tersedia</th><td><strong><?= $sisaStok ?> unit</strong></td></tr>
             </tbody>
           </table>
 
@@ -111,10 +111,7 @@ require_once __DIR__ . '/../includes/header.php';
                 + Masukkan ke Daftar Sewa
               </a>
             <?php else: ?>
-              <a class="btn btn--primary btn--lg" href="<?= url('pages/rental.php?alat_id=' . $alat['id']) ?>">
-                Cek &amp; Sewa Tanggal Lain
-                <svg class="btn__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>
-              </a>
+              <button class="btn btn--ghost btn--lg" disabled>Sedang Disewa (Tersedia: 0)</button>
             <?php endif; ?>
             <a class="btn btn--ghost btn--lg" href="<?= url('pages/katalog.php') ?>">Kembali ke Katalog</a>
           </div>

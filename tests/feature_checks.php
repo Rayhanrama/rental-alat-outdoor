@@ -26,7 +26,7 @@ $editHandler = file_get_contents(__DIR__ . '/../actions/rental-edit-simpan.php')
 check(str_contains($editHandler, "WHERE id = ? AND user_id = ? AND status = 'menunggu'"), 'edit update scopes owner and pending status');
 check(str_contains($editHandler, 'if ($update->rowCount() === 0)') && str_contains($editHandler, "SELECT 1 FROM penyewaan WHERE id = ? AND user_id = ? AND status = 'menunggu'"), 'no-op edit accepted only while pending and owned');
 check(str_contains($editHandler, 'DELETE FROM penyewaan_detail'), 'edit replaces old detail rows transactionally');
-check(str_contains($editHandler, 'hitung_stok_tersedia'), 'edit rechecks current stock');
+check(str_contains($editHandler, 'hitung_stok_terpakai'), 'edit rechecks current stock');
 $codeHandler = file_get_contents(__DIR__ . '/../actions/admin/alat-simpan.php');
 check(str_contains($codeHandler, "SELECT id FROM alat ORDER BY id DESC LIMIT 1 FOR UPDATE"), 'new asset numbering locks inventory');
 check(str_contains($codeHandler, "'23000'") && str_contains($codeHandler, "'23505'"), 'asset code uniqueness conflict handled for MySQL and PostgreSQL');
@@ -62,7 +62,11 @@ $adminCss = file_get_contents(__DIR__ . '/../css/admin.css');
 check(str_contains($category, 'kategori-layout'), 'category page uses responsive layout class');
 check(str_contains($adminCss, '.kategori-layout'), 'admin CSS styles category layout');
 
-// Dynamic stock calculation checks with SQLite in-memory DB
+// Global stock calculation checks (menunggu, disetujui, dipinjam hold stock across all dates)
+check(status_sewa_menahan_stok() === ['menunggu', 'disetujui', 'dipinjam'], 'pending, approved, and borrowed statuses hold stock');
+check(hitung_sisa_stok(5, 2) === 3, 'available stock subtracts active units');
+check(hitung_sisa_stok(2, 5) === 0, 'available stock never goes negative');
+
 $memPdo = new PDO('sqlite::memory:');
 $memPdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
 $memPdo->setAttribute(PDO::ATTR_DEFAULT_FETCH_MODE, PDO::FETCH_ASSOC);
@@ -76,35 +80,53 @@ $memPdo->exec("INSERT INTO penyewaan (id, tanggal_mulai, tanggal_kembali, status
     (2, '2026-12-24', '2026-12-26', 'dipinjam'),
     (3, '2026-12-23', '2026-12-25', 'selesai'),
     (4, '2026-12-23', '2026-12-25', 'ditolak'),
-    (5, '2026-12-23', '2026-12-25', 'dibatalkan')");
+    (5, '2026-12-23', '2026-12-25', 'dibatalkan'),
+    (6, '2027-01-10', '2027-01-12', 'menunggu')");
 $memPdo->exec("INSERT INTO penyewaan_detail (id, penyewaan_id, alat_id, jumlah) VALUES
     (1, 1, 1, 1),
     (2, 2, 1, 1),
     (3, 3, 1, 2),
     (4, 4, 1, 2),
-    (5, 5, 1, 2)");
+    (5, 5, 1, 2),
+    (6, 6, 3, 2)");
 
-check(hitung_stok_tersedia($memPdo, 1, '2026-12-23', '2026-12-24') === 2, 'today rental reduces available stock from 3 to 2');
-check(hitung_stok_tersedia($memPdo, 1, '2026-12-24', '2026-12-25') === 1, 'overlapping rentals reduce available stock to 1');
-check(hitung_stok_tersedia($memPdo, 1, '2026-12-26', '2026-12-28') === 3, 'non-overlapping future dates retain full stock');
-check(hitung_stok_tersedia($memPdo, 1, '2026-12-23', '2026-12-24', 1) === 3, 'excluding own rental restores stock during edit');
-check(hitung_stok_tersedia($memPdo, 2, '2026-12-23', '2026-12-25') === 0, 'maintenance tool always has 0 available stock');
+check(hitung_sisa_stok(3, hitung_stok_terpakai($memPdo, 1)) === 1, 'menunggu and dipinjam reduce available stock from 3 to 1 while selesai/ditolak/dibatalkan do not');
+check(hitung_sisa_stok(2, hitung_stok_terpakai($memPdo, 3)) === 0, 'future-dated menunggu booking of 2/2 ransel leaves 0 available stock');
+check(hitung_sisa_stok(2, hitung_stok_terpakai($memPdo, 3, 6)) === 2, 'excluding own pending rental restores stock for edit/approval');
 
-$batch = hitung_semua_stok_tersedia($memPdo, '2026-12-23', '2026-12-25');
-check(($batch[1] ?? -1) === 1 && ($batch[2] ?? -1) === 0 && ($batch[3] ?? -1) === 2, 'batch stock helper computes all tool stocks accurately');
+$memPdo->exec("UPDATE penyewaan SET status = 'ditolak' WHERE id = 6");
+check(hitung_sisa_stok(2, hitung_stok_terpakai($memPdo, 3)) === 2, 'rejecting pending rental restores available stock to 2');
+
+$batch = stok_terpakai_semua($memPdo);
+check(($batch[1] ?? 0) === 2 && ($batch[3] ?? 0) === 0, 'batch global stock helper computes active units accurately');
+
+foreach ([
+    'index.php',
+    'pages/katalog.php',
+    'pages/detail.php',
+    'pages/rental.php',
+    'admin/alat.php',
+    'admin/index.php',
+    'admin/penyewaan-modal.php',
+] as $view) {
+    $src = file_get_contents(__DIR__ . '/../' . $view);
+    check(str_contains($src, 'hitung_sisa_stok'), "{$view} uses global available stock helper");
+}
 
 $rentalPage = file_get_contents(__DIR__ . '/../pages/rental.php');
-check(str_contains($rentalPage, 'hitung_semua_stok_tersedia'), 'rental form uses available stock instead of raw total stock');
-check(str_contains($rentalPage, 'actions/cek-stok.php'), 'rental form refreshes stock dynamically by selected dates');
+check(str_contains($rentalPage, 'stok_terpakai_semua'), 'rental form uses global available stock');
+check(str_contains($rentalPage, 'actions/cek-stok.php'), 'rental form refreshes stock dynamically');
 
 $cartAction = file_get_contents(__DIR__ . '/../actions/daftar-sewa-aksi.php');
-check(str_contains($cartAction, 'hitung_stok_hari_ini'), 'daftar-sewa-aksi validates against available stock');
+check(str_contains($cartAction, 'hitung_stok_terpakai'), 'daftar-sewa-aksi validates against global available stock');
 
-$adminAlat = file_get_contents(__DIR__ . '/../admin/alat.php');
-check(str_contains($adminAlat, 'hitung_semua_stok_tersedia'), 'admin alat page displays available vs total stock');
+$modalSrc = file_get_contents(__DIR__ . '/../admin/penyewaan-modal.php');
+check(str_contains($modalSrc, 'Stok tersedia:'), 'rental modal shows remaining stock per item');
+check(str_contains($statusHandler, 'hitung_stok_terpakai'), 'approval rechecks stock availability');
+check(str_contains($statusHandler, 'tidak mencukupi untuk disetujui'), 'approval blocks insufficient stock');
 
 $detailPage = file_get_contents(__DIR__ . '/../pages/detail.php');
-check(str_contains($detailPage, 'Stok Tersedia Hari Ini'), 'detail page displays available stock today');
+check(str_contains($detailPage, 'Stok Tersedia'), 'detail page displays available stock');
 
 // Vercel + Supabase compatibility checks
 $vercelJson = json_decode(file_get_contents(__DIR__ . '/../vercel.json'), true);

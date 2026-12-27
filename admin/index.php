@@ -8,7 +8,12 @@ $adminPageHeader = 'Ringkasan Dashboard';
 // Statistik
 $totalAlat = (int)$pdo->query("SELECT COUNT(*) FROM alat")->fetchColumn();
 $totalStok = (int)$pdo->query("SELECT COALESCE(SUM(stok), 0) FROM alat")->fetchColumn();
-$stokTersediaHariIni = array_sum(hitung_semua_stok_tersedia($pdo, date('Y-m-d'), date('Y-m-d', strtotime('+1 day'))));
+$terpakaiMap = stok_terpakai_semua($pdo);
+$stokTersediaHariIni = 0;
+foreach ($pdo->query("SELECT id, stok, status FROM alat")->fetchAll() as $row) {
+    if ($row['status'] === 'maintenance') continue;
+    $stokTersediaHariIni += hitung_sisa_stok((int)$row['stok'], $terpakaiMap[(int)$row['id']] ?? 0);
+}
 $menungguCount = (int)$pdo->query("SELECT COUNT(*) FROM penyewaan WHERE status = 'menunggu'")->fetchColumn();
 $dipinjamCount = (int)$pdo->query("SELECT COUNT(*) FROM penyewaan WHERE status = 'dipinjam'")->fetchColumn();
 $totalSelesai = (int)$pdo->query("SELECT COUNT(*) FROM penyewaan WHERE status = 'selesai'")->fetchColumn();

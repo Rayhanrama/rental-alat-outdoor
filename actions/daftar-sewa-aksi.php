@@ -31,9 +31,9 @@ if ($action === 'tambah') {
         redirect($redirectTarget);
     }
 
-    $sisaStok = hitung_stok_hari_ini($pdo, $alatId);
-    if ($sisaStok <= 0) {
-        set_flash('warning', "Stok '{$alat['nama']}' sedang habis untuk hari ini. Pilih langsung di Form Rental jika ingin menyewa di tanggal lain.");
+    $tersedia = hitung_sisa_stok((int)$alat['stok'], hitung_stok_terpakai($pdo, $alatId));
+    if ($tersedia <= 0) {
+        set_flash('warning', "'{$alat['nama']}' sedang disewa (tersedia: 0 unit).");
         redirect($redirectTarget);
     }
 
@@ -41,10 +41,10 @@ if ($action === 'tambah') {
     $current = (int)($_SESSION['daftar_sewa'][$alatId] ?? 0);
     $newTotal = $current + $jumlah;
 
-    if ($newTotal > $sisaStok) {
-        $newTotal = $sisaStok;
+    if ($newTotal > $tersedia) {
+        $newTotal = $tersedia;
         $_SESSION['daftar_sewa'][$alatId] = $newTotal;
-        set_flash('warning', "Jumlah '{$alat['nama']}' disesuaikan dengan stok tersedia saat ini ({$sisaStok} unit).");
+        set_flash('warning', "Jumlah '{$alat['nama']}' disesuaikan dengan stok tersedia ({$tersedia} unit).");
     } else {
         $_SESSION['daftar_sewa'][$alatId] = $newTotal;
         set_flash('success', "{$jumlah}x '{$alat['nama']}' berhasil dimasukkan ke Daftar Sewa!");
@@ -63,7 +63,13 @@ if ($action === 'hapus') {
 
 if ($action === 'update') {
     if ($alatId > 0 && isset($_SESSION['daftar_sewa'][$alatId])) {
-        $_SESSION['daftar_sewa'][$alatId] = $jumlah;
+        $stmt = $pdo->prepare("SELECT stok FROM alat WHERE id = ?");
+        $stmt->execute([$alatId]);
+        $alat = $stmt->fetch();
+        if ($alat) {
+            $tersedia = hitung_sisa_stok((int)$alat['stok'], hitung_stok_terpakai($pdo, $alatId));
+            $_SESSION['daftar_sewa'][$alatId] = min($jumlah, max(1, $tersedia));
+        }
     }
     redirect($redirectTarget);
 }

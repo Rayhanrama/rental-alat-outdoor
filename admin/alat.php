@@ -31,9 +31,7 @@ $stmt = $pdo->prepare($sql);
 $stmt->execute($params);
 $alatList = $stmt->fetchAll();
 
-$today = date('Y-m-d');
-$tomorrow = date('Y-m-d', strtotime('+1 day'));
-$stokMap = hitung_semua_stok_tersedia($pdo, $today, $tomorrow);
+$stokTerpakai = stok_terpakai_semua($pdo);
 
 require_once __DIR__ . '/../includes/admin-header.php';
 ?>
@@ -102,15 +100,17 @@ require_once __DIR__ . '/../includes/admin-header.php';
               <td>
                 <?php
                   $totalUnit = (int)$a['stok'];
-                  $sisaUnit = $stokMap[(int)$a['id']] ?? 0;
-                  $tersewaUnit = max(0, $totalUnit - $sisaUnit);
+                  $terpakai = $stokTerpakai[(int)$a['id']] ?? 0;
+                  $sisaUnit = ($a['status'] === 'maintenance') ? 0 : hitung_sisa_stok($totalUnit, $terpakai);
                 ?>
-                <strong><?= $sisaUnit ?> / <?= $totalUnit ?> unit</strong>
-                <?php if ($a['status'] === 'maintenance'): ?>
-                  <div><small class="text-muted">Maintenance</small></div>
-                <?php elseif ($tersewaUnit > 0): ?>
-                  <div><small class="text-muted"><?= $tersewaUnit ?> tersewa hari ini</small></div>
-                <?php endif; ?>
+                <strong><?= $totalUnit ?> unit</strong>
+                <div><small class="text-muted">
+                  <?php if ($a['status'] === 'maintenance'): ?>
+                    Tersedia: 0 (maintenance) · Disewa: <?= $terpakai ?>
+                  <?php else: ?>
+                    Tersedia: <?= $sisaUnit ?> · Disewa: <?= $terpakai ?>
+                  <?php endif; ?>
+                </small></div>
               </td>
               <td>
                 <?php if ($a['status'] === 'maintenance'): ?>

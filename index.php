@@ -30,8 +30,7 @@ if (count($populerList) < 4) {
     $populerList = $populerStmt->fetchAll();
 }
 
-$today = date('Y-m-d');
-$tomorrow = date('Y-m-d', strtotime('+1 day'));
+$stokTerpakai = stok_terpakai_semua($pdo);
 
 require_once __DIR__ . '/includes/header.php';
 ?>
@@ -119,7 +118,9 @@ require_once __DIR__ . '/includes/header.php';
       <div class="grid products-grid">
         <?php foreach ($populerList as $p): ?>
           <?php
-            $sisaStok = hitung_stok_tersedia($pdo, (int)$p['id'], $today, $tomorrow);
+            $sisaStok = ($p['status'] === 'maintenance')
+              ? 0
+              : hitung_sisa_stok((int)$p['stok'], $stokTerpakai[(int)$p['id']] ?? 0);
             $imgSrc = strpos($p['gambar'], 'http') === 0 ? $p['gambar'] : asset($p['gambar']);
           ?>
           <article class="product-card">
